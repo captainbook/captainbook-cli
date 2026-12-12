@@ -232,14 +232,23 @@ func RenderGiftCertificateDiff(w io.Writer, giftCertID string, env DiffEnvelope)
 		resourceType: "GiftCertificate",
 		resourceID:   giftCertID,
 		moneyFields:  set("amount", "remaining_amount"),
+		// deliver_at and delivered_at are ISO instants like the rest (spec
+		// 1.66.0). Left out of this set they would render raw beside four
+		// formatted siblings, which reads as a different kind of value.
 		timestampFields: set(
-			"valid_from", "expires_at", "issued_at", "last_used_at",
-			"deleted_at",
+			"valid_from", "expires_at", "deliver_at", "delivered_at",
+			"issued_at", "last_used_at", "deleted_at",
 		),
+		// Delivery sits with the dates it is read against: a scheduled cert is
+		// judged by deliver_at against expires_at, and delivered_at is the
+		// answer to "did it actually go". recipient_customer_id follows the
+		// recipient it identifies.
 		fieldOrder: []string{
 			"code", "status", "recipient_name", "recipient_email",
+			"recipient_customer_id",
 			"amount", "remaining_amount", "currency",
-			"valid_from", "expires_at", "issued_at", "last_used_at",
+			"valid_from", "expires_at", "deliver_at", "delivered_at",
+			"issued_at", "last_used_at",
 			"void_reason", "deleted_at",
 		},
 		currency: extractStr(env.Diff, "currency"),

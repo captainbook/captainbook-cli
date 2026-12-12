@@ -2,9 +2,11 @@ package inventory
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
+	"github.com/captainbook/captainbook-cli/internal/api"
 	invpkg "github.com/captainbook/captainbook-cli/internal/inventory"
 	"github.com/captainbook/captainbook-cli/internal/inventory/gen"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -174,7 +176,15 @@ func giftCertificatesDefs() []CommandDef {
 			Kind: KindRead, Verb: "GET", Path: "/gift-certs/issued", Ability: invpkg.Read,
 			Flags: []FlagDef{
 				{Name: "limit", Type: "int", Min: 1, Max: 200}, {Name: "cursor", Type: "string"},
-				{Name: "status", Type: "string", Description: "active|redeemed|partial|void|expired"},
+				// The five FILTERABLE states, which since 1.66.0 are a strict
+				// subset of the states a cert can READ. `scheduled` (a deferred
+				// delivery whose date has not arrived) is derived in the
+				// response and absent from the query parameter's own enum, so
+				// the server answers --status scheduled with a 422. The enum
+				// gate that reads the leading run of this description refuses it
+				// locally instead; the sentence is here so an agent that just
+				// read "status": "scheduled" off a list knows why.
+				{Name: "status", Type: "string", Description: "active|redeemed|partial|void|expired — the filterable states. A cert may also READ as scheduled (delivery deferred, spec 1.66.0); that state has no filter; list and select on deliver_at instead"},
 				{Name: "recipient-email", Type: "string", Description: "Filter by recipient email"},
 				{Name: "code", Type: "string", Description: "Filter by code"},
 				{Name: "since", Type: "string", Description: "ISO 8601 lower-bound on updated_at"},
@@ -237,16 +247,31 @@ func giftCertificatesDefs() []CommandDef {
 			Use: "gift-certificates issue", Short: "Issue a gift cert from a template",
 			Kind: KindMutation, Verb: "POST", Path: "/gift-certs/issued",
 			Ability: invpkg.Write, DryRunMode: DryRunBody,
+			Long: "Issues one certificate from a SKU template.\n\n" +
+				"--send-now and --deliver-at answer different questions, and the names " +
+				"invite the wrong reading: --send-now decides WHETHER the recipient is " +
+				"emailed at all, --deliver-at decides WHEN. They are not alternatives. " +
+				"A deferred delivery is --send-now=true AND --deliver-at <date>: the " +
+				"mail is not dispatched now, the sweep sends it on the day, and the " +
+				"cert reads status \"scheduled\" until it is delivered. --deliver-at on " +
+				"its own is " +
+				"refused locally, before the request, because a scheduled send the " +
+				"caller never enabled sending for would email the recipient anyway.\n\n" +
+				"Omitting --expires-at means the certificate NEVER expires on this " +
+				"endpoint — the SKU's expiration period is not applied here — so a " +
+				"deferred delivery cannot arrive after an expiry that does not exist.",
 			Flags: []FlagDef{
 				{Name: "available-gift-certificate-id", Type: "string", Required: true, Description: "Source SKU template"},
 				{Name: "recipient-email", Type: "string", Required: true, Description: "Recipient email address"},
 				{Name: "recipient-name", Type: "string", Required: true, Description: "Recipient full name"},
 				{Name: "amount", Type: "int", Required: true, Description: "Issued amount (minor units)"},
-				{Name: "send-now", Type: "bool", Description: "Email the redemption code to recipient immediately on issue (spec field: send_now)"},
+				{Name: "send-now", Type: "bool", Description: "Email the redemption code to the recipient (spec field: send_now). WHETHER, not when — with --deliver-at the send is deferred to that date instead of firing on issue"},
 				{Name: "sender-message", Type: "string", Description: "Optional personal message included in the recipient email (max 1000 chars)"},
-				{Name: "expires-at", Type: "string", Description: "Override expiry (ISO date)"},
+				{Name: "expires-at", Type: "string", Description: "Override expiry (ISO date). Omitted means never expires on this endpoint, not the SKU's expiration period"},
+				// WHEN, against --send-now's WHETHER. Spec 1.66.0.
+				{Name: "deliver-at", Type: "string", Description: "Hold the recipient's copy until this date (YYYY-MM-DD, today or later; today sends immediately). Requires --send-now=true, which the CLI enforces locally. Must be no later than --expires-at, which the server enforces"},
 			},
-			ForensicFields: []string{"available-gift-certificate-id", "recipient-email", "amount", "send-now"},
+			ForensicFields: []string{"available-gift-certificate-id", "recipient-email", "amount", "send-now", "deliver-at"},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				body, err := JSONBodyFromArgs(args, args.DryRun, map[string]string{
 					"available-gift-certificate-id": "available_gift_certificate_id",
@@ -256,9 +281,17 @@ func giftCertificatesDefs() []CommandDef {
 					"send-now":                      "send_now",
 					"sender-message":                "sender_message",
 					"expires-at":                    "expires_at",
+					"deliver-at":                    "deliver_at",
 				})
 				if err != nil {
 					return nil, err
+				}
+				if err := assertDeliverAtRequiresSendNow(body); err != nil {
+					// WireBody so the audit row hashes what the gate judged,
+					// not the raw --data fallback runMutation uses when a
+					// closure returns no result. Same reason as the composed
+					// workflow gates.
+					return &RunResult{WireBody: body}, err
 				}
 				resp, err := r.Client.IssueGiftCertWithBodyWithResponse(ctx, &gen.IssueGiftCertParams{IdempotencyKey: args.IdempotencyKeyUUID}, "application/json", asReader(body))
 				if err != nil {
@@ -342,4 +375,95 @@ func giftCertificatesDefs() []CommandDef {
 			},
 		},
 	}
+}
+
+// -----------------------------------------------------------------------------
+// 1.66.0 — the deferred-delivery gate
+// -----------------------------------------------------------------------------
+
+// assertDeliverAtRequiresSendNow refuses, before the request leaves, a
+// scheduled delivery on a request that never enabled sending.
+//
+// The two flags read as alternatives and are not: --send-now decides WHETHER
+// the recipient is emailed, --deliver-at decides WHEN. "Schedule it for the
+// 24th" is --send-now=true plus --deliver-at, which looks like a contradiction
+// and is the request the operator meant. The row does not persist send_now, so
+// the server refuses the pair outright (422) rather than let the sweep email a
+// recipient the caller never enabled sending for.
+//
+// Worth a local gate for the reason the message is: no amount of reading the
+// server's 422 makes the pairing intuitive, and the refusal here can name the
+// flags the operator actually typed. It is the one half of 1.66.0 the request
+// settles on its own — both fields are in the same body, so nothing has to be
+// fetched or assumed.
+//
+// Deliberately NOT gated: deliver_at against expires_at. The server compares
+// the two as INSTANTS, parsed in the app timezone, and the CLI knows neither
+// that timezone nor how Carbon reads a bare date — so a local comparison could
+// refuse a pair hours apart that the server would have taken, and a gate that
+// makes a legal request unreachable is worse than no gate. That half stays the
+// server's 422 and is documented on --deliver-at, mirroring the choice made for
+// `workflows steps create --parent-step-id`.
+func assertDeliverAtRequiresSendNow(body []byte) error {
+	m, err := decodeBodyFields(body)
+	if err != nil {
+		return err
+	}
+
+	// Only a non-empty string schedules anything. Absent, null and "" all reach
+	// the server's own `empty($deliverAt)` early return, which refuses nothing,
+	// and a non-string reaches its `date` rule, which names the malformed value
+	// better than this gate could.
+	deliverAt, ok := m["deliver_at"].(string)
+	if !ok || deliverAt == "" {
+		return nil
+	}
+
+	if !sendNowIsProvablyFalse(m["send_now"]) {
+		return nil
+	}
+
+	return &api.ExitError{
+		Err: fmt.Errorf(
+			"--deliver-at schedules the recipient's email, so it requires --send-now=true "+
+				"(got %s). The two are not alternatives: --send-now says whether the "+
+				"recipient is emailed at all, --deliver-at says when. Pass both to defer "+
+				"the send to %s, or drop --deliver-at to keep the cert unsent",
+			describeSendNow(m["send_now"]), deliverAt,
+		),
+		Code: api.ExitValidation,
+	}
+}
+
+// sendNowIsProvablyFalse answers only for the spellings the server's own
+// `boolean` rule accepts: true, false, 1, 0, "1", "0". Those are the only
+// values that reach `$this->boolean('send_now')` at all — anything else is a
+// 422 on the rule itself, with a better message than a gate could give — so
+// everything outside that set returns false here and travels to the server.
+//
+// Erring that way is the point: this gate may only refuse a request the server
+// would certainly have refused.
+func sendNowIsProvablyFalse(v any) bool {
+	switch t := v.(type) {
+	case nil:
+		// Absent or an explicit JSON null. `sometimes` skips the rule and
+		// `$this->boolean()` reads a missing key as false.
+		return true
+	case bool:
+		return !t
+	case json.Number:
+		return t.String() == "0"
+	case string:
+		return t == "0"
+	}
+	return false
+}
+
+// describeSendNow names what the body carried, so the refusal distinguishes
+// "you omitted it" from "you set it to false".
+func describeSendNow(v any) string {
+	if v == nil {
+		return "no --send-now"
+	}
+	return fmt.Sprintf("send_now: %v", v)
 }

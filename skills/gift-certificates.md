@@ -5,6 +5,10 @@ Two distinct resources live under `gift-certificates`:
 - **AvailableGiftCertificate** ("available") — a sellable SKU. The thing a tenant lists for sale. CRUD with **hard-delete** (FK-protected against issued certs).
 - **GiftCertificate** ("issued") — a real instance handed to a recipient, with a redemption code, balance, expiry, status. Issued via `issue`, voided via `void`, redemption email re-sent via `resend`.
 
+Since spec 1.66.0 a voucher is modelled as **two people** — the buyer who paid and the recipient who turns up — and this API surfaces the recipient half. `recipient_email` and `recipient_name` are the recipient's, and the new `recipient_customer_id` links them to a customer record of their own. It is the RECIPIENT's customer id, never the buyer's; the buyer (the certificate's issuer) is not in this response at all.
+
+The same release added a **delivery lifecycle**: `deliver_at` (when the recipient's copy was asked to go out), `delivered_at` (when it first did), and a `scheduled` status for the gap between them.
+
 ## Endpoints
 
 | Command | Method + path | Ability | Dry-run |
@@ -30,7 +34,18 @@ ceebee inventory gift-certificates list-issued \
   --recipient-email customer@example.com
 ```
 
-Status enum: `active`, `redeemed`, `partial`, `void`, `expired`.
+Status enum, as READ off a response: `active`, `redeemed`, `partial`, `void`, `expired`, `scheduled`.
+
+`--status` filters only the first five. `scheduled` is derived in the response and is not in the query parameter's enum, so `--status scheduled` is refused locally (the CLI checks the value before sending; the server answers it with a 422). To find deferred certs, list and filter on `deliver_at` client-side:
+
+```bash
+ceebee inventory gift-certificates list-issued --format json \
+  | jq '.data[] | select(.status == "scheduled")'
+```
+
+Status is derived, not stored, and the order matters: void → expired → redeemed → partial → scheduled → active. A cert that has been spent reads `redeemed` whatever its delivery columns say, so `scheduled` never hides a money state.
+
+`scheduled` means `deliver_at` is set **and `delivered_at` is still null** — asked for and not yet delivered. It does not mean "the date is in the future". A cert whose delivery date has already passed and whose send failed still reads `scheduled`, so `scheduled` with a past `deliver_at` is a delivery to chase, not one to wait for.
 
 ### 2. Issue a €100 gift cert and DO NOT email yet
 
@@ -46,7 +61,7 @@ ceebee inventory gift-certificates issue \
   --sender-message "Happy birthday!"
 ```
 
-`10000` = €100.00. `--send-now=false` (the default) keeps the redemption code from going out. To deliver later, run `gift-certificates resend`.
+`10000` = €100.00. `--send-now=false` (the default) keeps the redemption code from going out. To deliver later, run `gift-certificates resend` when you are ready — that is the manual route, and it sends the moment it is called. If the send date is already known at issue time, prefer `--send-now=true --deliver-at <date>` (example 3b): the server holds it, and the cert says so in its status instead of looking like one nobody ever sent.
 
 ### 3. Issue + send in one call (preview first)
 
@@ -61,6 +76,25 @@ ceebee inventory gift-certificates issue \
 ```
 
 Dry-run shows the would-be `GiftCertificate` row and confirms the mailer would fire — without sending. Drop `--dry-run` to commit + email.
+
+### 3b. Issue now, deliver on the day (spec 1.66.0)
+
+Intent: buy the voucher today, put it in the recipient's inbox on Christmas Eve.
+
+```bash
+ceebee inventory gift-certificates issue \
+  --available-gift-certificate-id agc_premium \
+  --recipient-email recipient@example.com \
+  --recipient-name "Alex Doe" \
+  --amount 25000 \
+  --send-now=true \
+  --deliver-at 2026-12-24 \
+  --expires-at 2027-12-24T00:00:00Z
+```
+
+The two flags answer different questions and are **not alternatives**: `--send-now` is WHETHER the recipient is emailed, `--deliver-at` is WHEN. Both set, with a future date, sends nothing now — the cert reads `scheduled`, is spendable from `valid_from`, and a server-side sweep mails it on the day.
+
+`--deliver-at` without `--send-now=true` is refused **locally**, before the request: a scheduled send on a request that never enabled sending would email a recipient the caller never opted in for.
 
 ### 4. Void an issued cert with reason
 
@@ -91,6 +125,9 @@ Without `--recipient-email`, resends to the original recipient. External side ef
 - ⚠️ **`delete-available` is HARD delete** (not soft). Returns `409 RESOURCE_IN_USE` if any issued `GiftCertificate` still references the SKU. Either void all issued certs first — which needs that `cli:cs` token, not the `cli:write` `delete-available` itself runs on — or accept the orphaning. There is no `restore-available` — once deleted, the SKU is gone.
 - ⚠️ **No server-side dry-run on `delete-available`.** CLI rejects `--dry-run`. Check references first: `ceebee inventory gift-certificates list-issued --code <SKU-name> --format json | jq '.data | length'`.
 - ⚠️ **`issue --send-now=true` is a one-way email trigger.** There is no "unsend"; voiding the cert with `--notify-recipient=true` is the closest you get. Default is `false` deliberately so an LLM doesn't accidentally dispatch a redemption email mid-experimentation.
+- ⚠️ **`--deliver-at` needs `--send-now=true`, which reads like a contradiction and is not.** The CLI refuses the pair locally with exit `12` (validation) and writes a `CLIENT_REFUSED` audit row; the request never leaves. The server's own refusal is a 422 keyed on `send_now`, a field you never typed.
+- ⚠️ **`--deliver-at` must be on or before `--expires-at`, and the CLI does NOT pre-empt that one.** The server compares the two as instants in its own timezone, which the CLI cannot reproduce, so a local check could refuse a legal pair. Expect a `422 VALIDATION_FAILED` on `deliver_at` rather than a local refusal. Note what "no expiry" means here: omitting `--expires-at` on this endpoint means the cert **never expires** — the SKU's `expiration_period` is not applied here — so an unbounded cert cannot be scheduled past its expiry at all.
+- ⚠️ **`recipient_customer_id: null` means UNKNOWN, not "no recipient".** Every cert issued before the link existed has null, as does any row whose recipient email could not be parsed — and a **`--dry-run` preview always shows null**, because the customer is resolved on the real insert. `recipient_email` is always populated; read that, not this, to answer "who is this for".
 - ⚠️ **Money is in tenant currency minor units.** `--amount 5000` is €50.00 EUR or ¥5000 JPY — confirm `meta.currency` first via `whoami`.
 - ⚠️ **`--currency` on `create-available` must equal the account currency.** `available_gift_certificates` has no currency column, so the value is dropped on persist — but since spec 1.4.0 a mismatch is refused with `422 VALIDATION_FAILED` rather than silently accepted. There is no such thing as a gift cert denominated in another currency.
 

@@ -1,0 +1,19 @@
+Dry-run preview for GiftCertificate gc_01H8BBBB (would_apply: true):
+
+  - code:                           (unset)  →  "GIFT-XMAS-7788"
+  - status:                         (unset)  →  "scheduled"
+  - recipient_name:                 (unset)  →  "Alex Doe"
+  - recipient_email:                (unset)  →  "alex@example.com"
+  - amount:                         (unset)  →  € 100.00
+  - remaining_amount:               (unset)  →  € 100.00
+  - currency:                       (unset)  →  "EUR"
+  - valid_from:                     (unset)  →  2026-12-12 09:00 UTC
+  - expires_at:                     (unset)  →  2027-12-12 09:00 UTC
+  - deliver_at:                     (unset)  →  2026-12-24 00:00 UTC
+  - available_gift_certificate_id:  (unset)  →  "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+  - id:                             (unset)  →  "gc_01H8BBBB"
+
+Side effects (would run on apply):
+  - mail SendCliNotificationJob: gift_cert_issued → scheduled for 2026-12-24, not sent now
+
+Run without --dry-run to apply.

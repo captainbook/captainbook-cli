@@ -61,6 +61,20 @@ func TestRenderDiff_GoldenFiles(t *testing.T) {
 			},
 		},
 		{
+			// A deferred ISSUE, which is where 1.66.0's two new timestamps and
+			// the sixth status land in a preview. deliver_at has to read as a
+			// date beside expires_at rather than as a raw ISO string sorted to
+			// the end with the ids — the alphabetical fallback is what an
+			// untuned field gets, and it puts the delivery date three lines
+			// away from the expiry it has to be read against.
+			name:     "gift cert issue with a deferred delivery",
+			fixture:  "giftcert_issue_scheduled",
+			resource: "gc_01H8BBBB",
+			render: func(w *bytes.Buffer, id string, env DiffEnvelope) error {
+				return RenderGiftCertificateDiff(w, id, env)
+			},
+		},
+		{
 			name:     "pricing tier amount update",
 			fixture:  "pricingtier_update",
 			resource: "tier_42",
