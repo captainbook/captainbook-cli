@@ -1925,3 +1925,81 @@ gap is below the blocking floor.
 (`--step-type loop --action-type delay` must reach the wire with both fields),
 mirroring the condition row beside it, plus the three composed elements.
 **Effort:** human XS / CC XS. **Priority:** P2. **Depends on:** nothing.
+
+## No drift test pins a RESPONSE field, in either direction
+
+Every guard in this repo reads the request side: operations, request-body
+fields, query parameters, flag types, bounds, enums and abilities. Nothing
+compares what the spec says comes BACK against anything the CLI does with it.
+
+The 1.66.0 sync is the demonstration. `GiftCertificate` gained
+`recipient_customer_id`, `deliver_at` and `delivered_at`, and its `status` enum
+gained a sixth member — four response changes — and the only failure in the
+whole suite was the coverage test naming the one REQUEST field (`deliver_at`).
+The response half was found by reading the diff, and the only things in the repo
+that know about it are the generated struct, the tuned diff renderer's
+`fieldOrder` (which silently sorts an unlisted field to the end, alphabetically,
+unformatted) and the cookbooks.
+
+Two different bugs hide here. A spec response field no reader knows about is a
+capability the CLI never surfaces — that is the renderer case above. A response
+field the CLI READS that the spec does not declare is worse: `last_used_at`
+sits in `RenderGiftCertificateDiff`'s `fieldOrder` and `timestampFields` today
+and the string appears nowhere in `api/inventory/cli-v1.yaml` (nor in the
+server's `GiftCertificateResource`), so it is either a legacy name or a line
+that has never rendered anything, and no test in this repo can tell which.
+
+**Fix:** a `TestSpecDrift_TunedRendererFieldsExistInSpec` over the five tuned
+renderers — every name in a `fieldOrder`, `moneyFields` or `timestampFields` set
+must be a property of the matching response schema (catches the stale
+`last_used_at` class), plus the spec→renderer direction behind an allow-list,
+since not every response field belongs in a diff.
+**Why:** four response changes landed in one sync with nothing but a reviewer's
+eyes between them and a renderer that quietly mis-sorts them.
+**Effort:** human S / CC S. **Priority:** P2. **Depends on:** nothing.
+
+## Upstream: the statistics spec changed its contract without moving `info.version`
+
+`GET /api/v1/statistics/gift-certificates` gained `expiring_soon`,
+`expiring_soon_value` and `expired_value`, and `redeemed` /
+`total_redeemed_value` changed basis (see `skills/statistics.md`). The spec file
+records all of it in prose and leaves `info.version` at `1.5.0`, where it has
+been since the trial-gate change.
+
+That breaks the one property vendoring depends on. The inventory spec states it
+outright — "a client vendoring this file byte-for-byte can tell which copy it
+holds by reading it" — and the statistics spec is vendored the same way, by
+`internal/api/statistics_drift_test.go`, with no version pin of its own. Two
+byte-different copies of `statistics-openapi.yml` now both read `1.5.0`, and
+the fields themselves carry no "Added in" annotation, unlike the 1.4.0 ones
+beside them.
+
+**Fix:** raise on `captainbook/captainbook` — bump the statistics
+`info.version` for this change and annotate the new fields the way 1.4.0's are.
+Re-sync here when it lands; nothing in this repo should paper over it, since a
+local edit to a vendored spec forks the contract.
+**Why:** the version is how this repo knows which copy it holds, and for the
+statistics lane it is now wrong rather than merely absent.
+**Effort:** human XS / CC XS (upstream). **Priority:** P2. **Depends on:** upstream.
+
+## Upstream: cli-v1 is at 1.66.0 and its Changes section stops at 1.64.0
+
+The gift-certificate lifecycle claimed two version numbers and documented
+neither. `info.version` reads `1.66.0`; the newest entry under `## Changes` is
+`1.64.0` (the non-integer path-parameter fix). The spec's own preamble says a
+gap in the SEQUENCE is normal — a number claimed by an abandoned branch — but
+this is not that: it is the version the file currently declares, and the whole
+point of the section is that a vendoring client can read what changed.
+
+Everything the CLI needed was recoverable from the schema diff and the server
+source, which is how this sync was done. The next one may not be so lucky: the
+`send_now` co-requisite and the `deliver_at`/`expires_at` ordering are both
+described only on the field, and the `scheduled` status's exclusion from the
+list filter's enum is described nowhere at all.
+
+**Fix:** raise on `captainbook/captainbook` for 1.65.0 and 1.66.0 entries,
+including the `status` enum asymmetry between `GiftCertificate.status` and the
+`GET /gift-certs/issued` `status` parameter.
+**Why:** the Changes section is the contract's changelog and it does not cover
+the version in the file.
+**Effort:** human XS / CC XS (upstream). **Priority:** P3. **Depends on:** upstream.
