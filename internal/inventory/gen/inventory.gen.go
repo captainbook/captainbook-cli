@@ -795,11 +795,12 @@ func (e CreateWorkflowTriggerRequestActionType) Valid() bool {
 
 // Defines values for GiftCertificateStatus.
 const (
-	GiftCertificateStatusActive   GiftCertificateStatus = "active"
-	GiftCertificateStatusExpired  GiftCertificateStatus = "expired"
-	GiftCertificateStatusPartial  GiftCertificateStatus = "partial"
-	GiftCertificateStatusRedeemed GiftCertificateStatus = "redeemed"
-	GiftCertificateStatusVoid     GiftCertificateStatus = "void"
+	GiftCertificateStatusActive    GiftCertificateStatus = "active"
+	GiftCertificateStatusExpired   GiftCertificateStatus = "expired"
+	GiftCertificateStatusPartial   GiftCertificateStatus = "partial"
+	GiftCertificateStatusRedeemed  GiftCertificateStatus = "redeemed"
+	GiftCertificateStatusScheduled GiftCertificateStatus = "scheduled"
+	GiftCertificateStatusVoid      GiftCertificateStatus = "void"
 )
 
 // Valid indicates whether the value is a known member of the GiftCertificateStatus enum.
@@ -812,6 +813,8 @@ func (e GiftCertificateStatus) Valid() bool {
 	case GiftCertificateStatusPartial:
 		return true
 	case GiftCertificateStatusRedeemed:
+		return true
+	case GiftCertificateStatusScheduled:
 		return true
 	case GiftCertificateStatusVoid:
 		return true
@@ -4633,23 +4636,51 @@ type GiftCertificate struct {
 
 	// DeletedAt Set when the cert is voided (status maps to `void`).
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	Id        *string    `json:"id,omitempty"`
-	IssuedAt  *time.Time `json:"issued_at,omitempty"`
+
+	// DeliverAt When the buyer asked for the recipient's copy to be sent. Null means
+	// it was sent immediately, NOT that it is undelivered — read
+	// `delivered_at` for that.
+	DeliverAt *time.Time `json:"deliver_at,omitempty"`
+
+	// DeliveredAt First delivery to the recipient. Resends do not change it.
+	DeliveredAt *time.Time `json:"delivered_at,omitempty"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	Id          *string    `json:"id,omitempty"`
+	IssuedAt    *time.Time `json:"issued_at,omitempty"`
+
+	// RecipientCustomerId The recipient as a customer record in their own right — the person
+	// who will turn up, as opposed to the buyer (`issuer`). Null means
+	// UNKNOWN, not "no recipient": every cert issued before this link
+	// existed has null, as does any row whose `recipient` email could not
+	// be parsed. `recipient_email` is always populated, so do not
+	// conclude from a null here that the voucher has no recipient.
+	RecipientCustomerId *string `json:"recipient_customer_id,omitempty"`
 
 	// RecipientEmail Read-only — not validated as RFC-5322. Some legacy/imported rows carry malformed emails.
-	RecipientEmail  *string                `json:"recipient_email,omitempty"`
-	RecipientName   *string                `json:"recipient_name,omitempty"`
-	RemainingAmount *Money                 `json:"remaining_amount,omitempty"`
-	Status          *GiftCertificateStatus `json:"status,omitempty"`
-	ValidFrom       *time.Time             `json:"valid_from,omitempty"`
+	RecipientEmail  *string `json:"recipient_email,omitempty"`
+	RecipientName   *string `json:"recipient_name,omitempty"`
+	RemainingAmount *Money  `json:"remaining_amount,omitempty"`
+
+	// Status `scheduled` means a buyer-chosen `deliver_at` has not been reached:
+	// paid for and spendable from `valid_from`, but not yet in the
+	// recipient's inbox. It ranks BELOW the money states — a redeemed
+	// cert reads `redeemed` whatever its delivery columns say — and no row
+	// predating `deliver_at` can reach it, so no previously-emitted
+	// response changes shape.
+	Status    *GiftCertificateStatus `json:"status,omitempty"`
+	ValidFrom *time.Time             `json:"valid_from,omitempty"`
 
 	// VoidReason Operator-supplied reason captured on `POST /gift-certs/issued/{id}/void`.
 	// Null on certs that have not been voided.
 	VoidReason *string `json:"void_reason,omitempty"`
 }
 
-// GiftCertificateStatus defines model for GiftCertificate.Status.
+// GiftCertificateStatus `scheduled` means a buyer-chosen `deliver_at` has not been reached:
+// paid for and spendable from `valid_from`, but not yet in the
+// recipient's inbox. It ranks BELOW the money states — a redeemed
+// cert reads `redeemed` whatever its delivery columns say — and no row
+// predating `deliver_at` can reach it, so no previously-emitted
+// response changes shape.
 type GiftCertificateStatus string
 
 // GiftCertificatePage defines model for GiftCertificatePage.
@@ -4698,16 +4729,30 @@ type IssueGiftCertRequest struct {
 	AvailableGiftCertificateId openapi_types.UUID `json:"available_gift_certificate_id"`
 
 	// Currency Optional. Not stored — `gift_certificates` has no currency column — but it must equal the account currency (`meta.currency`) or the request is refused with 422.
-	Currency       *string             `json:"currency,omitempty"`
+	Currency *string `json:"currency,omitempty"`
+
+	// DeliverAt Hold the recipient's copy until this date. Today or later; a date of
+	// today sends immediately rather than waiting for the next sweep. Must
+	// be no later than `expires_at` (compared as instants, not days) when
+	// that is set, or the request is refused with 422 — otherwise the
+	// recipient receives a certificate they cannot spend. Requires
+	// `send_now: true`; without it the request is refused with 422, because
+	// the scheduled send would otherwise email a recipient the caller never
+	// enabled sending for. Omit for the previous behaviour (send according
+	// to `send_now`).
+	DeliverAt      *openapi_types.Date `json:"deliver_at,omitempty"`
 	DryRun         *bool               `json:"dry_run,omitempty"`
 	ExpiresAt      *time.Time          `json:"expires_at,omitempty"`
 	RecipientEmail openapi_types.Email `json:"recipient_email"`
 	RecipientName  string              `json:"recipient_name"`
 
-	// SendNow If true, server emails the redemption code to `recipient_email`
-	// immediately. Default false to avoid accidental emails when the
-	// CLI / LLM intends to issue + manually verify before sending. To
-	// send a previously-issued cert, use `POST /gift-certs/issued/{id}/resend`.
+	// SendNow If true, server emails the redemption code to `recipient_email`.
+	// Default false to avoid accidental emails when the CLI / LLM intends
+	// to issue + manually verify before sending. To send a
+	// previously-issued cert, use `POST /gift-certs/issued/{id}/resend`.
+	// `send_now` decides WHETHER the recipient is emailed; `deliver_at`
+	// decides WHEN. With both set and `deliver_at` in the future, nothing
+	// is sent now — the scheduled sweep sends it on the day.
 	SendNow       *bool   `json:"send_now,omitempty"`
 	SenderMessage *string `json:"sender_message,omitempty"`
 }

@@ -3,19 +3,23 @@
   "diff": {
     "before": {
       "id": "tier_42",
-      "name": "Adult",
+      "pricing_category_id": "pc_7",
+      "min": 1,
+      "max": 4,
       "amount": 4500,
-      "currency": "EUR",
-      "product_option_id": "po_17",
-      "availability_id": null
+      "default_amount": 4500,
+      "is_override": false,
+      "currency": "EUR"
     },
     "after": {
       "id": "tier_42",
-      "name": "Adult",
+      "pricing_category_id": "pc_7",
+      "min": 1,
+      "max": 4,
       "amount": 5000,
-      "currency": "EUR",
-      "product_option_id": "po_17",
-      "availability_id": null
+      "default_amount": 5000,
+      "is_override": false,
+      "currency": "EUR"
     }
   }
 }

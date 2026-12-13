@@ -29,6 +29,11 @@ func TestRenderDiff_GoldenFiles(t *testing.T) {
 			},
 		},
 		{
+			// No `published_at`: it was in this fixture until the response-side
+			// drift test went in, and neither the Product schema nor
+			// ProductResource has ever carried it. A golden file is a claim
+			// about the shape the server returns, so an invented field in one
+			// is a claim that is false.
 			name:     "product publish status transition",
 			fixture:  "product_update_status",
 			resource: "99",
@@ -61,6 +66,26 @@ func TestRenderDiff_GoldenFiles(t *testing.T) {
 			},
 		},
 		{
+			// A deferred ISSUE, which is where 1.66.0's two new timestamps and
+			// the sixth status land in a preview. deliver_at has to read as a
+			// date beside expires_at rather than as a raw ISO string sorted to
+			// the end with the ids — the alphabetical fallback is what an
+			// untuned field gets, and it puts the delivery date three lines
+			// away from the expiry it has to be read against.
+			name:     "gift cert issue with a deferred delivery",
+			fixture:  "giftcert_issue_scheduled",
+			resource: "gc_01H8BBBB",
+			render: func(w *bytes.Buffer, id string, env DiffEnvelope) error {
+				return RenderGiftCertificateDiff(w, id, env)
+			},
+		},
+		{
+			// Availability-scoped, which is the only read that carries
+			// `default_amount` and `is_override` — and `default_amount` is the
+			// Money field the renderer did not tune until the drift test named
+			// it, so this case fails if it is dropped again. The previous
+			// fixture's `name`, `product_option_id` and `availability_id` are
+			// gone: all three are request-side only.
 			name:     "pricing tier amount update",
 			fixture:  "pricingtier_update",
 			resource: "tier_42",

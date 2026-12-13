@@ -38,15 +38,16 @@ direction proves every flag the CLI has exists in the spec, the other proves
 every operation and field the spec has is reachable from the CLI. Neither alone
 can see absence.
 
-Four things those tests deliberately do NOT prove, each with its own guard:
+Five things those tests deliberately do NOT prove, each with its own guard:
 
 - **That a value reaches the wire.** A flag can be declared and never wired, and
   both drift directions stay green. `cmd/inventory/wire_capture_test.go` (plus
   the per-sync `wire_capture_134_test.go`, `wire_capture_156_test.go`,
-  `wire_capture_160_test.go` and `wire_capture_163_test.go`) and
+  `wire_capture_160_test.go`, `wire_capture_163_test.go` and
+  `wire_capture_166_test.go`) and
   `cmd/stats_wire_test.go` assert on the request
-  the server actually receives. `wire_capture_160_test.go` and
-  `wire_capture_163_test.go` also cover the other
+  the server actually receives. `wire_capture_160_test.go`,
+  `wire_capture_163_test.go` and `wire_capture_166_test.go` also cover the other
   thing a drift test cannot see: a gate that refuses BEFORE the request, so each
   LOCAL-refusal case asserts the server received nothing and each legal pair
   asserts it did. Their server-refusal cases are the mirror image, asserting the
@@ -70,6 +71,21 @@ Four things those tests deliberately do NOT prove, each with its own guard:
   maximum on a float flag (`FlagDef.Max` is an int). Read each field's OWN spec
   bound before rolling a bound out across sibling flags; `--day-count`'s
   minimum is 0 where its `--limit` siblings' is 1.
+- **Anything about a RESPONSE.** Every direction above reads the request side.
+  `internal/inventory/diff_spec_drift_test.go` covers the one piece of code
+  that reads responses — the tuned diff renderers — in both directions: every
+  field they format or order is a property of that response schema, and every
+  `date-time` and `Money` property of that schema is formatted. The tuning
+  lives in ONE place (`tunedDiffFields` in `diff.go`) precisely so the test is
+  not a second copy of it. Both allow-lists fail on an entry that matched
+  nothing, since a stale exemption pre-approves a name that may come back for a
+  different reason.
+  It does NOT claim `order` is complete: an unlisted field still renders, just
+  last and alphabetically. So a new response field of a plain type is still
+  invisible to the suite — read the response schemas by hand on every sync.
+  A golden fixture is a CLAIM about what the server returns: two of them
+  asserted fields (`published_at`, `name`/`product_option_id`/`availability_id`)
+  that no schema or resource has ever carried.
 
 ### Regenerating the inventory client
 

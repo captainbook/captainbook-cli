@@ -1861,15 +1861,50 @@ components:
           type: integer
         redeemed:
           type: integer
-          description: Certificates with at least one transaction
+          description: |
+            Certificates with value spent off them (`remaining_amount < amount`).
+            NOT "certificates with a transaction" — that was a bug: a
+            `gift_card_transactions` row is written at SALE time, so every
+            widget-bought voucher counted as redeemed the day it was paid for,
+            while a CS- or import-issued voucher that was genuinely spent counted
+            as unredeemed for ever. Derived from the same expression as
+            `total_redeemed_value`, so the count and the value cannot disagree —
+            including after a refund, which restores the balance and leaves the
+            gift transaction rows on file.
+
+            A certificate whose BUYER was refunded (a negative gift card
+            transaction exists) is not counted, even if it was never deleted and
+            its balance fell: money returned to the buyer is not value spent on a
+            booking. Known limit: a certificate part-spent on bookings and also
+            refunded to the buyer without being deleted is left out entirely, with
+            its spent value. A refunded-and-deleted certificate never appears, as
+            deleted certificates are outside every figure here.
         expired:
           type: integer
+          description: |
+            Expired with value still on it — the lapse. A null `expires_at` is the
+            "never expires" SKU setting and never counts here.
+        expiring_soon:
+          type: integer
+          description: |
+            Unspent certificates expiring within the next 30 days. The operator's
+            window to do something about a voucher before it lapses.
         total_issued_value:
           type: [number, "null"]
         total_redeemed_value:
           type: [number, "null"]
+          description: |
+            Value spent on bookings, `amount - remaining_amount` summed over the
+            certificates `redeemed` counts. Excludes certificates whose buyer was
+            refunded, for the same reason.
         outstanding_value:
           type: [number, "null"]
+        expired_value:
+          type: [number, "null"]
+          description: Unspent value on lapsed certificates. Lost customers, not retained cash.
+        expiring_soon_value:
+          type: [number, "null"]
+          description: Unspent value on certificates expiring within 30 days.
         redemption_rate:
           type: number
           description: Percentage (0-100)

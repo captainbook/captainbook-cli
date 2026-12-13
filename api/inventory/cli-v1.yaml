@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Inventory CLI API
-  version: 1.63.0
+  version: 1.66.0
   description: |
     Internal HTTP JSON API serving the CaptainBook inventory CLI client
     (which lives in a separate repository). Primary consumer is Claude Code
@@ -165,6 +165,18 @@ info:
     known consumer; breaking changes ship here without a major bump and are
     marked **Breaking** below. The URL major (`/api/v1/cli`) is a separate axis
     and does not move.
+
+    - **1.64.0** — **Fixed.** A non-integer `stepId` on
+      `PATCH`/`DELETE /workflows/{id}/steps/{stepId}`, or a non-integer `id` on
+      `GET /workflow-executions/{id}` and `/{id}/logs`, now returns **404
+      `NOT_FOUND`** instead of **500 `INTERNAL_ERROR`**. All four declare an
+      integer path parameter and always have; what was missing was enforcement,
+      so the value reached a PHP parameter typed `int` and raised a TypeError.
+      The same call over MCP returns **422 `validation_error`** naming the key.
+      The trap this closes is real and easy to fall into: `workflows.id` is a
+      UUID and `workflow_steps.id` is an auto-increment integer, one path
+      segment apart. Sending the workflow's UUID as the step id was a server
+      fault telling you to retry; it is now an id error telling you which id.
 
     - **1.63.0** — **Breaking for anyone reading a step's credential fields.**
       `config.api_key`, `config.secret`, `config.token` and `config.password`
@@ -9127,6 +9139,15 @@ components:
         code: { type: [string, "null"] }
         recipient_email: { type: [string, "null"], description: "Read-only — not validated as RFC-5322. Some legacy/imported rows carry malformed emails." }
         recipient_name: { type: [string, "null"] }
+        recipient_customer_id:
+          type: [string, "null"]
+          description: |
+            The recipient as a customer record in their own right — the person
+            who will turn up, as opposed to the buyer (`issuer`). Null means
+            UNKNOWN, not "no recipient": every cert issued before this link
+            existed has null, as does any row whose `recipient` email could not
+            be parsed. `recipient_email` is always populated, so do not
+            conclude from a null here that the voucher has no recipient.
         amount:
           oneOf:
             - type: "null"
@@ -9140,7 +9161,25 @@ components:
         expires_at: { type: [string, "null"], format: date-time }
         status:
           type: string
-          enum: [active, redeemed, partial, void, expired]
+          enum: [active, redeemed, partial, void, expired, scheduled]
+          description: |
+            `scheduled` means a buyer-chosen `deliver_at` has not been reached:
+            paid for and spendable from `valid_from`, but not yet in the
+            recipient's inbox. It ranks BELOW the money states — a redeemed
+            cert reads `redeemed` whatever its delivery columns say — and no row
+            predating `deliver_at` can reach it, so no previously-emitted
+            response changes shape.
+        deliver_at:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the buyer asked for the recipient's copy to be sent. Null means
+            it was sent immediately, NOT that it is undelivered — read
+            `delivered_at` for that.
+        delivered_at:
+          type: [string, "null"]
+          format: date-time
+          description: First delivery to the recipient. Resends do not change it.
         issued_at: { type: [string, "null"], format: date-time }
         deleted_at:
           type: [string, "null"]
@@ -10329,10 +10368,26 @@ components:
           type: boolean
           default: false
           description: |
-            If true, server emails the redemption code to `recipient_email`
-            immediately. Default false to avoid accidental emails when the
-            CLI / LLM intends to issue + manually verify before sending. To
-            send a previously-issued cert, use `POST /gift-certs/issued/{id}/resend`.
+            If true, server emails the redemption code to `recipient_email`.
+            Default false to avoid accidental emails when the CLI / LLM intends
+            to issue + manually verify before sending. To send a
+            previously-issued cert, use `POST /gift-certs/issued/{id}/resend`.
+            `send_now` decides WHETHER the recipient is emailed; `deliver_at`
+            decides WHEN. With both set and `deliver_at` in the future, nothing
+            is sent now — the scheduled sweep sends it on the day.
+        deliver_at:
+          type: [string, "null"]
+          format: date
+          description: |
+            Hold the recipient's copy until this date. Today or later; a date of
+            today sends immediately rather than waiting for the next sweep. Must
+            be no later than `expires_at` (compared as instants, not days) when
+            that is set, or the request is refused with 422 — otherwise the
+            recipient receives a certificate they cannot spend. Requires
+            `send_now: true`; without it the request is refused with 422, because
+            the scheduled send would otherwise email a recipient the caller never
+            enabled sending for. Omit for the previous behaviour (send according
+            to `send_now`).
         sender_message: { type: [string, "null"], maxLength: 1000 }
         currency: { type: string, minLength: 3, maxLength: 3, description: "Optional. Not stored — `gift_certificates` has no currency column — but it must equal the account currency (`meta.currency`) or the request is refused with 422." }
         dry_run: { type: boolean, default: false }

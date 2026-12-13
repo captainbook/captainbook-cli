@@ -156,7 +156,7 @@ ceebee stats bookings --from 2026-07-01 --to 2026-07-31 \
   --time-of-day-from 09:00 --time-of-day-to 12:00
 ```
 
-## Reading the response: three ways a number lies
+## Reading the response: four ways a number lies
 
 The spec makes these client obligations, not niceties. Each one is a case where a
 figure that is **wrong for the question** looks exactly like a figure that is right.
@@ -205,6 +205,57 @@ Check `meta.money` before presenting any amount as the period's revenue:
 `amounts_visible: false` means `null`, not `0`. And `meta.money` describes **its own
 period only** — a comparison carries its own copy, and monetary entries in
 `comparison.deltas` are `null` when either period is withheld.
+
+### `gift-certs` — `redeemed` changed basis, and figures from before it do not compare
+
+Server PR #9439, merged 2026-12-11, redefined it. It used to mean "has a row in
+`gift_card_transactions`". That table is the **sale**
+ledger, written at purchase, never at redemption — so every widget-bought voucher
+counted as redeemed the day it was paid for, and a CS-, import- or workflow-issued
+voucher that was genuinely spent counted as unredeemed for ever. Wrong in both
+directions at once.
+
+It now counts certificates with value **spent off them** (`remaining_amount <
+amount`), which is the same expression `total_redeemed_value` sums — so the count
+and the value can no longer disagree, and `redemption_rate` moves with both. A
+figure quoted before the change and one quoted after are different measurements:
+report the difference as a fix, never as a trend.
+
+Two exclusions the spec states outright, so a total that looks short is not
+necessarily wrong:
+
+- A certificate whose **buyer** was refunded does not count, even with a fallen
+  balance — money returned to the buyer is not value spent on a booking.
+- A certificate part-spent on bookings **and** refunded to the buyer without being
+  deleted is left out entirely, with its spent value. Known and deliberate.
+
+The three expiry figures are read on one `NOW()`, which is what makes them
+comparable — but they are **not a partition, and they do not sum**.
+`expiring_soon_value` is a SUBSET of `outstanding_value` (the part of it lapsing
+within 30 days), while `expired_value` is disjoint from both:
+
+| Field | Counts / sums certificates with unspent value that… |
+|---|---|
+| `expired` (count) / `expired_value` | have already lapsed — lost customers, not retained cash |
+| `expiring_soon` (count) / `expiring_soon_value` | lapse within the next 30 days — the window to act |
+| `outstanding_value` (value only) | are still in window |
+
+Adding the three together double-counts the vouchers about to lapse. The money
+still live is `outstanding_value`; `expiring_soon_value` is how much of it is
+about to stop being live.
+
+A null `expires_at` is the SKU's "never expires", not a missing date: such a
+certificate is never `expired` and never `expiring_soon`, but its balance IS in
+`outstanding_value`. There is no count beside `outstanding_value`, so do not
+infer one from `issued - redeemed - expired`.
+
+`series` carries `issued`, `redeemed`, `issued_value` and `redeemed_value` only.
+The expiry figures are deliberately absent from it: they are read as-of-today, so
+every bucket would repeat the same number against a different issue period, which
+reads as a trend and is not one. Note the series buckets on **issue** date, so its
+`redeemed` is "certificates issued in this bucket that have since been spent", not
+"redemptions that happened in this bucket" — the certificate row cannot answer the
+second question.
 
 ## Pitfalls
 

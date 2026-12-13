@@ -153,114 +153,163 @@ func RenderDiff(w io.Writer, resourceType string, env DiffEnvelope) error {
 	return renderDiff(w, env, opts)
 }
 
-// RenderProductDiff renders a Product dry-run with money/timestamp
-// tuning and a deliberate field order.
-func RenderProductDiff(w io.Writer, productID string, env DiffEnvelope) error {
-	opts := renderOptions{
-		color:        isWriterTTY(w),
-		resourceType: "Product",
-		resourceID:   productID,
-		moneyFields:  set("from_price"),
-		timestampFields: set(
-			"created_at", "updated_at", "deleted_at", "published_at",
-		),
-		fieldOrder: []string{
-			"title", "slug", "status", "schedule_type", "from_price",
+// diffFieldTuning is what makes a tuned renderer tuned: which fields carry
+// Money (so they render as currency rather than as minor units), which carry an
+// ISO instant (so they render as a readable date), and the order the reader
+// wants them in.
+//
+// Kept as data rather than inline in each renderer so that there is ONE
+// declaration of it. TestSpecDrift_TunedRendererFieldsExistInSpec reads this
+// table and the vendored spec; a copy of these names in the test would be a
+// second statement of the mapping, free to drift from the one the CLI renders
+// with — which is the failure mode the whole drift suite exists to close.
+type diffFieldTuning struct {
+	money      map[string]bool // field name → treat value as Money (minor units)
+	timestamps map[string]bool // field name → treat value as an ISO date-time
+	order      []string        // render order; anything unlisted falls to the end
+}
+
+// tunedDiffFields is keyed by the resource type each Render*Diff declares,
+// which is also the name of the response schema in api/inventory/cli-v1.yaml.
+// That shared name is what lets the drift test resolve one against the other.
+var tunedDiffFields = map[string]diffFieldTuning{
+	"Product": {
+		money:      set("from_price"),
+		timestamps: set("created_at", "updated_at", "deleted_at"),
+		// Not every property is listed — an unlisted one still renders, just
+		// at the end — but every one listed is a property the API emits.
+		// `slug` and `published_at` sat here until the response-side drift
+		// test went in; neither has ever been in the Product schema.
+		order: []string{
+			"title", "status", "schedule_type", "from_price",
 			"currency", "capacity", "cancellation_policy", "category_ids",
 			"timezone", "description",
 			"created_at", "updated_at", "deleted_at",
 		},
-		currency: extractStr(env.Diff, "currency"),
-	}
-	return renderDiff(w, env, opts)
-}
-
-// RenderBookingDiff renders a Booking dry-run with money/timestamp
-// tuning.
-func RenderBookingDiff(w io.Writer, bookingID string, env DiffEnvelope) error {
-	opts := renderOptions{
-		color:        isWriterTTY(w),
-		resourceType: "Booking",
-		resourceID:   bookingID,
-		moneyFields: set(
+	},
+	"Booking": {
+		money: set(
 			"total_amount", "paid_amount", "refunded_amount",
 			"discount_total",
 		),
-		timestampFields: set(
+		timestamps: set(
 			"starts_at", "ends_at", "held_until", "confirmed_at",
 			"expires_at", "cancelled_at", "created_at", "updated_at",
 			"deleted_at",
 		),
-		fieldOrder: []string{
+		order: []string{
 			"booking_status", "reference", "starts_at", "ends_at",
 			"total_amount", "paid_amount", "refunded_amount",
 			"discount_total", "applied_discount_ids",
 			"confirmed_at", "cancelled_at", "expires_at", "held_until",
 			"created_at", "updated_at", "deleted_at",
 		},
-		currency: extractStr(env.Diff, "currency"),
-	}
-	return renderDiff(w, env, opts)
-}
-
-// RenderDiscountDiff renders a Discount dry-run.
-func RenderDiscountDiff(w io.Writer, discountID string, env DiffEnvelope) error {
-	opts := renderOptions{
-		color:        isWriterTTY(w),
-		resourceType: "Discount",
-		resourceID:   discountID,
-		moneyFields:  set("discounted_price"),
-		timestampFields: set(
+	},
+	"Discount": {
+		money: set("discounted_price"),
+		timestamps: set(
 			"start_date", "end_date", "validity_start", "validity_end",
 			"created_at", "updated_at", "deleted_at",
 		),
-		fieldOrder: []string{
+		order: []string{
 			"code", "product_option_id", "discount_pct",
 			"discounted_price", "nb_offers", "auto_apply",
 			"start_date", "end_date", "validity_start", "validity_end",
 			"discount_text", "discount_image",
 			"created_at", "updated_at", "deleted_at",
 		},
+	},
+	"GiftCertificate": {
+		money: set("amount", "remaining_amount"),
+		// deliver_at and delivered_at are ISO instants like the rest (spec
+		// 1.66.0). Left out of this set they would render raw beside four
+		// formatted siblings, which reads as a different kind of value.
+		timestamps: set(
+			"valid_from", "expires_at", "deliver_at", "delivered_at",
+			"issued_at", "deleted_at",
+		),
+		// Delivery sits with the dates it is read against: a scheduled cert is
+		// judged by deliver_at against expires_at, and delivered_at is the
+		// answer to "did it actually go". recipient_customer_id follows the
+		// recipient it identifies.
+		order: []string{
+			"code", "status", "recipient_name", "recipient_email",
+			"recipient_customer_id",
+			"amount", "remaining_amount", "currency",
+			"valid_from", "expires_at", "deliver_at", "delivered_at",
+			"issued_at",
+			"void_reason", "deleted_at",
+		},
+	},
+	"PricingTier": {
+		// `default_amount` is the catalogue price, present only on an
+		// availability-scoped read — and it is the number `amount` is compared
+		// AGAINST to spot an override, so rendering one as currency and the
+		// other as minor units would make the comparison unreadable.
+		money:      set("amount", "default_amount"),
+		timestamps: set("deleted_at"),
+		// `name`, `product_option_id` and `availability_id` were here and are
+		// not in the response at all: the first two are request-side legacy
+		// aliases the controller ignores (they belong to the parent
+		// PricingCategory), and the third is a REQUEST scope, not a column.
+		// A tier is a headcount band and a fare, so that is what it renders.
+		order: []string{
+			"pricing_category_id", "min", "max",
+			"amount", "default_amount", "is_override", "currency",
+			"deleted_at",
+		},
+	},
+}
+
+// tunedOptions builds the render options for one tuned resource. The caller
+// adds the currency hint where its resource carries one.
+func tunedOptions(w io.Writer, resourceType, resourceID string) renderOptions {
+	tuning := tunedDiffFields[resourceType]
+	return renderOptions{
+		color:           isWriterTTY(w),
+		resourceType:    resourceType,
+		resourceID:      resourceID,
+		moneyFields:     tuning.money,
+		timestampFields: tuning.timestamps,
+		fieldOrder:      tuning.order,
 	}
+}
+
+// RenderProductDiff renders a Product dry-run with money/timestamp
+// tuning and a deliberate field order.
+func RenderProductDiff(w io.Writer, productID string, env DiffEnvelope) error {
+	opts := tunedOptions(w, "Product", productID)
+	opts.currency = extractStr(env.Diff, "currency")
 	return renderDiff(w, env, opts)
+}
+
+// RenderBookingDiff renders a Booking dry-run with money/timestamp
+// tuning.
+func RenderBookingDiff(w io.Writer, bookingID string, env DiffEnvelope) error {
+	opts := tunedOptions(w, "Booking", bookingID)
+	opts.currency = extractStr(env.Diff, "currency")
+	return renderDiff(w, env, opts)
+}
+
+// RenderDiscountDiff renders a Discount dry-run.
+//
+// No currency hint: the Discount schema has no currency field to read one from,
+// so formatMoney falls back to the bare minor-unit amount.
+func RenderDiscountDiff(w io.Writer, discountID string, env DiffEnvelope) error {
+	return renderDiff(w, env, tunedOptions(w, "Discount", discountID))
 }
 
 // RenderGiftCertificateDiff renders a GiftCertificate dry-run.
 func RenderGiftCertificateDiff(w io.Writer, giftCertID string, env DiffEnvelope) error {
-	opts := renderOptions{
-		color:        isWriterTTY(w),
-		resourceType: "GiftCertificate",
-		resourceID:   giftCertID,
-		moneyFields:  set("amount", "remaining_amount"),
-		timestampFields: set(
-			"valid_from", "expires_at", "issued_at", "last_used_at",
-			"deleted_at",
-		),
-		fieldOrder: []string{
-			"code", "status", "recipient_name", "recipient_email",
-			"amount", "remaining_amount", "currency",
-			"valid_from", "expires_at", "issued_at", "last_used_at",
-			"void_reason", "deleted_at",
-		},
-		currency: extractStr(env.Diff, "currency"),
-	}
+	opts := tunedOptions(w, "GiftCertificate", giftCertID)
+	opts.currency = extractStr(env.Diff, "currency")
 	return renderDiff(w, env, opts)
 }
 
 // RenderPricingTierDiff renders a PricingTier dry-run.
 func RenderPricingTierDiff(w io.Writer, tierID string, env DiffEnvelope) error {
-	opts := renderOptions{
-		color:           isWriterTTY(w),
-		resourceType:    "PricingTier",
-		resourceID:      tierID,
-		moneyFields:     set("amount"),
-		timestampFields: set("deleted_at"),
-		fieldOrder: []string{
-			"name", "amount", "currency", "product_option_id",
-			"availability_id", "deleted_at",
-		},
-		currency: extractStr(env.Diff, "currency"),
-	}
+	opts := tunedOptions(w, "PricingTier", tierID)
+	opts.currency = extractStr(env.Diff, "currency")
 	return renderDiff(w, env, opts)
 }
 
