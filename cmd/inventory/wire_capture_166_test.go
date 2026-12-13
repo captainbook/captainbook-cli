@@ -310,7 +310,7 @@ func TestGiftCerts_SendNowIsProvablyFalse(t *testing.T) {
 // transport failure) and has to carry the schedule that was refused, since
 // `deliver_at` is the field the operator will ask about.
 //
-// Value: protects=a locally refused deferred delivery still writes an audit row, marked CLIENT_REFUSED and carrying the deliver_at that was judged; fails_when=the issue closure returns the refusal without its WireBody, or deliver-at is dropped from ForensicFields, leaving the only record of the attempt silent about what was scheduled; why_new=the gate is new and no row shape was pinned for it; seam=testNewRunner+fakeServer
+// Value: protects=a locally refused deferred delivery still writes an audit row, marked CLIENT_REFUSED, carrying the deliver_at that was judged and hashing the ASSEMBLED body rather than the raw --data; fails_when=the issue closure returns the refusal without its WireBody, or deliver-at is dropped from ForensicFields, leaving the only record of the attempt silent about what was scheduled; why_new=the gate is new and no row shape was pinned for it; seam=testNewRunner+fakeServer
 func TestAudit_RefusedDeferredDeliveryRecordsTheJudgedBody(t *testing.T) {
 	var hit bool
 	_, runner := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -339,8 +339,12 @@ func TestAudit_RefusedDeferredDeliveryRecordsTheJudgedBody(t *testing.T) {
 		sharedRunner = prevShared
 	})
 
+	// --data alongside the flags on purpose: it makes the RAW body and the
+	// ASSEMBLED body different documents, which is the only way the digest
+	// assertion below can tell them apart.
 	root := Cmd()
-	root.SetArgs(issueArgs("--deliver-at", "2026-12-24"))
+	root.SetArgs(issueArgs("--deliver-at", "2026-12-24",
+		"--data", `{"sender_message":"happy birthday"}`))
 	root.SetOut(&bytes.Buffer{})
 	root.SetErr(&bytes.Buffer{})
 	if err := root.Execute(); err == nil {
@@ -379,8 +383,31 @@ func TestAudit_RefusedDeferredDeliveryRecordsTheJudgedBody(t *testing.T) {
 	if _, ok := forensic["send-now"]; ok {
 		t.Errorf("forensic_summary carries send-now %v for a flag that was never typed", forensic["send-now"])
 	}
-	if got, _ := row["body_sha256"].(string); got == "" {
-		t.Error("body_sha256 is empty: the row hashes nothing, so the refused body is unrecoverable")
+	// The digest has to be of the body the GATE JUDGED, not of the raw --data
+	// runMutation falls back to when a closure returns no result. A nonempty
+	// check cannot tell those apart: the fallback digest is nonempty too (it is
+	// the digest of the --data bytes, or of nothing at all when there are
+	// none), so the only assertion with a regression behind it is the exact
+	// value.
+	wantBody, err := json.Marshal(map[string]any{
+		"available_gift_certificate_id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+		"recipient_email":               "recipient@example.test",
+		"recipient_name":                "Alex Doe",
+		"amount":                        10000,
+		"sender_message":                "happy birthday",
+		"deliver_at":                    "2026-12-24",
+	})
+	if err != nil {
+		t.Fatalf("marshal the expected assembled body: %v", err)
+	}
+	got, _ := row["body_sha256"].(string)
+	if want := sha256Hex(wantBody); got != want {
+		if got == sha256Hex([]byte(`{"sender_message":"happy birthday"}`)) {
+			t.Fatalf("body_sha256 is the digest of the raw --data: the refusal lost its WireBody " +
+				"and the row records the fragment the operator typed rather than the document the " +
+				"gate judged")
+		}
+		t.Errorf("body_sha256 = %q, want %q (the digest of the assembled body)", got, want)
 	}
 }
 

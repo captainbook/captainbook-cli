@@ -36,16 +36,18 @@ ceebee inventory gift-certificates list-issued \
 
 Status enum, as READ off a response: `active`, `redeemed`, `partial`, `void`, `expired`, `scheduled`.
 
-`--status` filters only the first five. `scheduled` is derived in the response and is not in the query parameter's enum, so `--status scheduled` is refused locally (the CLI checks the value before sending; the server answers it with a 422). To find deferred certs, list and filter on `deliver_at` client-side:
-
-```bash
-ceebee inventory gift-certificates list-issued --format json \
-  | jq '.data[] | select(.status == "scheduled")'
-```
+`--status` filters only the first five. `scheduled` is derived in the response and is not in the query parameter's enum, so `--status scheduled` is refused locally (the CLI checks the value before sending; the server answers it with a 422).
 
 Status is derived, not stored, and the order matters: void → expired → redeemed → partial → scheduled → active. A cert that has been spent reads `redeemed` whatever its delivery columns say, so `scheduled` never hides a money state.
 
-`scheduled` means `deliver_at` is set **and `delivered_at` is still null** — asked for and not yet delivered. It does not mean "the date is in the future". A cert whose delivery date has already passed and whose send failed still reads `scheduled`, so `scheduled` with a past `deliver_at` is a delivery to chase, not one to wait for.
+**That precedence is why `status` is the wrong key for "what is waiting to be delivered".** `scheduled` means `deliver_at` is set and `delivered_at` is still null — but only on a cert that is in none of the states above it, so a part-spent voucher awaiting delivery reads `partial` and a lapsed one reads `expired`. Ask the delivery columns directly:
+
+```bash
+ceebee inventory gift-certificates list-issued --format json \
+  | jq '.data[] | select(.deliver_at != null and .delivered_at == null)'
+```
+
+`scheduled` also does not mean "the date is in the future". A cert whose delivery date has already passed and whose send failed still reads `scheduled`, so one with a past `deliver_at` is a delivery to chase, not one to wait for — which is the other reason to read `deliver_at` rather than the status.
 
 ### 2. Issue a €100 gift cert and DO NOT email yet
 
