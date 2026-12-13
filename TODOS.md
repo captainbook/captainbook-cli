@@ -1985,10 +1985,12 @@ byte-different copies of `statistics-openapi.yml` now both read `1.5.0`, and
 the fields themselves carry no "Added in" annotation, unlike the 1.4.0 ones
 beside them.
 
-**Fix:** raise on `captainbook/captainbook` — bump the statistics
-`info.version` for this change and annotate the new fields the way 1.4.0's are.
-Re-sync here when it lands; nothing in this repo should paper over it, since a
-local edit to a vendored spec forks the contract.
+**Fix:** raised as captainbook/captainbook#9469, together with the cli-v1
+changelog gap below — one ticket, since both are the same question (what a
+vendoring client can read) about the same upstream change. It asks for the
+statistics `info.version` to move and the new fields to be annotated the way
+1.4.0's are. Re-sync here when it lands; nothing in this repo should paper over
+it, since a local edit to a vendored spec forks the contract.
 **Why:** the version is how this repo knows which copy it holds, and for the
 statistics lane it is now wrong rather than merely absent.
 **Effort:** human XS / CC XS (upstream). **Priority:** P2. **Depends on:** upstream.
@@ -2008,9 +2010,11 @@ source, which is how this sync was done. The next one may not be so lucky: the
 described only on the field, and the `scheduled` status's exclusion from the
 list filter's enum is described nowhere at all.
 
-**Fix:** raise on `captainbook/captainbook` for 1.65.0 and 1.66.0 entries,
-including the `status` enum asymmetry between `GiftCertificate.status` and the
-`GET /gift-certs/issued` `status` parameter.
+**Fix:** raised as captainbook/captainbook#9469 (same ticket as the statistics
+version gap above), asking for 1.65.0 and 1.66.0 entries — including the
+`status` enum asymmetry between `GiftCertificate.status` and the
+`GET /gift-certs/issued` `status` parameter, which is the one rule a client
+cannot infer from the file.
 **Why:** the Changes section is the contract's changelog and it does not cover
 the version in the file.
 **Effort:** human XS / CC XS (upstream). **Priority:** P3. **Depends on:** upstream.
