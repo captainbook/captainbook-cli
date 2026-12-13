@@ -38,8 +38,7 @@ direction proves every flag the CLI has exists in the spec, the other proves
 every operation and field the spec has is reachable from the CLI. Neither alone
 can see absence.
 
-Five things those tests deliberately do NOT prove. Four have their own guard;
-the fifth has none yet:
+Five things those tests deliberately do NOT prove, each with its own guard:
 
 - **That a value reaches the wire.** A flag can be declared and never wired, and
   both drift directions stay green. `cmd/inventory/wire_capture_test.go` (plus
@@ -73,13 +72,20 @@ the fifth has none yet:
   bound before rolling a bound out across sibling flags; `--day-count`'s
   minimum is 0 where its `--limit` siblings' is 1.
 - **Anything about a RESPONSE.** Every direction above reads the request side.
-  No test compares a response schema against the code that renders it, so a
-  spec that grows response fields is invisible: the 1.66.0 sync added three to
-  `GiftCertificate` plus a sixth `status` member and the suite's only failure
-  was the one new REQUEST field. The tuned renderers in
-  `internal/inventory/diff.go` are the nearest thing to a reader, and an
-  unlisted field just sorts to the end, unformatted. Read the response schemas
-  by hand on every sync; tracked in TODOS.md.
+  `internal/inventory/diff_spec_drift_test.go` covers the one piece of code
+  that reads responses — the tuned diff renderers — in both directions: every
+  field they format or order is a property of that response schema, and every
+  `date-time` and `Money` property of that schema is formatted. The tuning
+  lives in ONE place (`tunedDiffFields` in `diff.go`) precisely so the test is
+  not a second copy of it. Both allow-lists fail on an entry that matched
+  nothing, since a stale exemption pre-approves a name that may come back for a
+  different reason.
+  It does NOT claim `order` is complete: an unlisted field still renders, just
+  last and alphabetically. So a new response field of a plain type is still
+  invisible to the suite — read the response schemas by hand on every sync.
+  A golden fixture is a CLAIM about what the server returns: two of them
+  asserted fields (`published_at`, `name`/`product_option_id`/`availability_id`)
+  that no schema or resource has ever carried.
 
 ### Regenerating the inventory client
 

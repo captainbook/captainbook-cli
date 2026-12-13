@@ -29,6 +29,11 @@ func TestRenderDiff_GoldenFiles(t *testing.T) {
 			},
 		},
 		{
+			// No `published_at`: it was in this fixture until the response-side
+			// drift test went in, and neither the Product schema nor
+			// ProductResource has ever carried it. A golden file is a claim
+			// about the shape the server returns, so an invented field in one
+			// is a claim that is false.
 			name:     "product publish status transition",
 			fixture:  "product_update_status",
 			resource: "99",
@@ -75,6 +80,12 @@ func TestRenderDiff_GoldenFiles(t *testing.T) {
 			},
 		},
 		{
+			// Availability-scoped, which is the only read that carries
+			// `default_amount` and `is_override` — and `default_amount` is the
+			// Money field the renderer did not tune until the drift test named
+			// it, so this case fails if it is dropped again. The previous
+			// fixture's `name`, `product_option_id` and `availability_id` are
+			// gone: all three are request-side only.
 			name:     "pricing tier amount update",
 			fixture:  "pricingtier_update",
 			resource: "tier_42",

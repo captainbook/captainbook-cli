@@ -1926,37 +1926,48 @@ gap is below the blocking floor.
 mirroring the condition row beside it, plus the three composed elements.
 **Effort:** human XS / CC XS. **Priority:** P2. **Depends on:** nothing.
 
-## No drift test pins a RESPONSE field, in either direction
+## ~~No drift test pins a RESPONSE field, in either direction~~ — DONE
 
-Every guard in this repo reads the request side: operations, request-body
-fields, query parameters, flag types, bounds, enums and abilities. Nothing
-compares what the spec says comes BACK against anything the CLI does with it.
+Closed by `TestSpecDrift_TunedRendererFieldsExistInSpec` and
+`TestSpecDrift_SpecTimestampsAndMoneyAreTuned` in
+`internal/inventory/diff_spec_drift_test.go`.
 
-The 1.66.0 sync is the demonstration. `GiftCertificate` gained
-`recipient_customer_id`, `deliver_at` and `delivered_at`, and its `status` enum
-gained a sixth member — four response changes — and the only failure in the
-whole suite was the coverage test naming the one REQUEST field (`deliver_at`).
-The response half was found by reading the diff, and the only things in the repo
-that know about it are the generated struct, the tuned diff renderer's
-`fieldOrder` (which silently sorts an unlisted field to the end, alphabetically,
-unformatted) and the cookbooks.
+**What it was:** every guard in this repo read the request side — operations,
+request-body fields, query parameters, flag types, bounds, enums, abilities —
+and nothing compared what the spec says comes BACK against the code that reads
+it. The 1.66.0 sync was the demonstration: `GiftCertificate` gained
+`recipient_customer_id`, `deliver_at` and `delivered_at` plus a sixth `status`
+member, and the suite's only failure was the one new REQUEST field.
 
-Two different bugs hide here. A spec response field no reader knows about is a
-capability the CLI never surfaces — that is the renderer case above. A response
-field the CLI READS that the spec does not declare is worse: `last_used_at`
-sits in `RenderGiftCertificateDiff`'s `fieldOrder` and `timestampFields` today
-and the string appears nowhere in `api/inventory/cli-v1.yaml` (nor in the
-server's `GiftCertificateResource`), so it is either a legacy name or a line
-that has never rendered anything, and no test in this repo can tell which.
+**What closed it.** The per-resource tuning moved out of the five renderers into
+one `tunedDiffFields` table, so the test reads the same declaration the CLI
+renders with rather than a copy. Then both directions: every field a renderer
+formats or orders must be a property of that response schema, and every
+`date-time` and `Money` property of that schema must be formatted. Both
+allow-lists fail on an entry that matched nothing.
 
-**Fix:** a `TestSpecDrift_TunedRendererFieldsExistInSpec` over the five tuned
-renderers — every name in a `fieldOrder`, `moneyFields` or `timestampFields` set
-must be a property of the matching response schema (catches the stale
-`last_used_at` class), plus the spec→renderer direction behind an allow-list,
-since not every response field belongs in a diff.
-**Why:** four response changes landed in one sync with nothing but a reviewer's
-eyes between them and a renderer that quietly mis-sorts them.
-**Effort:** human S / CC S. **Priority:** P2. **Depends on:** nothing.
+**What it found on the first run**, none of it hypothetical:
+
+- `GiftCertificate.last_used_at` — tuned and ordered, in neither the spec nor
+  `GiftCertificateResource`. A line that had never rendered anything.
+- `Product.slug` and `Product.published_at` — same, and `published_at` was in a
+  GOLDEN FIXTURE too, so a test had been asserting the formatting of a field the
+  API does not emit.
+- `PricingTier.name`, `.product_option_id`, `.availability_id` — three of the
+  six fields in that renderer's order. The first two are request-side legacy
+  aliases the controller ignores (the columns live on the parent
+  `PricingCategory`), the third is a request SCOPE. Its fixture carried all
+  three.
+- `PricingTier.default_amount` — the live half: a `Money` field the renderer did
+  not tune, so the catalogue price rendered as `4500` beside an `amount` of
+  `€ 45.00`, and it is exactly the number `amount` is compared against to spot
+  an override.
+
+**What it still does not prove:** that `order` is complete. An unlisted field
+renders at the end, alphabetically, so a new response field of a plain type is
+still invisible. Demanding every property be ordered would fail the build on
+every spec addition for a cosmetic reason; the two classes that MISREAD a value
+— an instant as a raw ISO string, minor units as a number — are the ones pinned.
 
 ## Upstream: the statistics spec changed its contract without moving `info.version`
 
