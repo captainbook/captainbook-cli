@@ -49,14 +49,16 @@ ceebee inventory gift-certificates list-issued --format json \
 
 `scheduled` also does not mean "the date is in the future". A cert whose delivery date has already passed and whose send failed still reads `scheduled`, so one with a past `deliver_at` is a delivery to chase, not one to wait for — which is the other reason to read `deliver_at` rather than the status.
 
-**That recipe finds scheduled deliveries and nothing else, which is a narrower question than "who has not got their voucher".** A cert issued with neither flag — the default, since `send_now` is `false` — was emailed to nobody and reads `deliver_at: null, delivered_at: null`, so it is in none of the above: not `scheduled`, not caught by the `select` above, and sitting under `active` exactly like a delivered one. `delivered_at` is the only field that answers delivery (spec 1.67.0 corrected the two descriptions that said otherwise), so ask it:
+**That recipe finds scheduled deliveries and nothing else, which is a narrower question than "who has not got their voucher".** A cert issued with neither flag — the default, since `send_now` is `false` — was emailed to nobody and reads `deliver_at: null, delivered_at: null`, so it is in none of the above: not `scheduled`, and not caught by the `select` above. `delivered_at` is the only field that answers delivery (spec 1.67.0 corrected the two descriptions that said otherwise), so ask it, and **pass no `--status` at all**:
 
 ```bash
 # Issued but never delivered — scheduled sends AND the ones nobody ever sent.
-ceebee inventory gift-certificates list-issued --status active --format json \
+ceebee inventory gift-certificates list-issued --format json \
   | jq '.data[] | select(.delivered_at == null)
         | {code, recipient_email, deliver_at, status}'
 ```
+
+The omitted filter is the point, and it is the same precedence trap as above one level out: an undelivered cert that has been part-spent reads `partial` and a lapsed one reads `expired`, so **every** `--status` value drops undelivered rows — `active` included, which holds only the ones in no money state. No status answers this question; the absence of a status predicate is what makes the query complete.
 
 Read `deliver_at` on each row to tell the two apart: a date means a sweep owes the recipient an email, null means a human does (`gift-certificates resend`). Neither is `status`'s to answer.
 

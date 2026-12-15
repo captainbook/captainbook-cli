@@ -2023,6 +2023,40 @@ statistics `info.version` to move and the new fields to be annotated the way
 **Why:** the version is how this repo knows which copy it holds, and for the
 statistics lane it was wrong rather than merely absent.
 
+## Upstream: the 1.6.0 annotations date the re-basis to a cut that never happened
+
+The fix for the entry above introduced a smaller version of the same problem.
+`GiftCertificateData.redeemed` now reads "It measured ... up to and including
+1.5.0 and measures value spent off the voucher from 1.6.0", and
+`redemption_rate`, `total_redeemed_value` and the two series fields are annotated
+to match. That reads as a clean boundary at the version, and there was none.
+
+The server change shipped in PR #9439 on 2026-12-11; `info.version` did not move
+until #9476. So `1.5.0` was the version both before and after the re-basis, and
+the two byte-different copies carrying it describe OPPOSITE bases — the earlier
+one the transaction-row predicate, the later one `remaining_amount < amount`,
+which is the copy this repo vendored at `origin/main` before this sync. "Up to
+and including 1.5.0" is therefore true of the first copy and false of the second,
+and a reader holding either one cannot tell which sentence applies to it.
+
+The practical consequence is narrow but real: a reader who trusts the annotation
+will date a figure by the spec version they hold rather than by the release that
+computed it, and classify a new-basis number pulled in the 1.5.0 window as an old
+-basis one. `skills/statistics.md` now says the discriminator is WHEN a cached
+figure was fetched, against the 2026-12-11 release, and that `info.version` is
+the right check only for a figure about to be pulled.
+
+**Fix:** upstream — say "re-based in the 2026-12-11 release, first documented in
+1.6.0", or equivalent, on the fields that carry the retroactive claim. Do not
+patch the vendored copy: a local correction forks the contract, and this is a
+sentence about upstream's own release history that only upstream can state. File
+on `captainbook/captainbook`, referencing #9469 and #9476.
+**Why:** the annotation is the fix for a version that did not move, and in its
+current wording it asserts a boundary that version could not have marked — which
+is the same class of error one level down, and the cookbook has to carry the
+correction instead.
+**Effort:** human XS / CC XS (upstream). **Priority:** P3. **Depends on:** upstream.
+
 ## ~~Upstream: cli-v1 is at 1.66.0 and its Changes section stops at 1.64.0~~ — DONE
 
 Closed upstream by captainbook/captainbook#9476, vendored in the 1.68.0 / 1.6.0
