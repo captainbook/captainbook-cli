@@ -220,7 +220,8 @@ carrying it describe opposite bases.
 Note what that does and does not let you check. The spec's own wording — old
 basis "up to and including 1.5.0" — reads as a clean cut and is not one; it is
 upstream's, not corrected here (a vendored spec is never edited locally), and it
-is filed in TODOS.md. **A figure's basis is a property of the server release that
+is raised as captainbook/captainbook#9489. The same goes for the three expiry
+figures' "Added in 1.6.0": they are in the 1.5.0 copy too. **A figure's basis is a property of the server release that
 produced it, not of the spec copy you hold now.** So `info.version` in
 `api/statistics/statistics-openapi.yml` cannot settle a number already in hand:
 it describes today's contract, while a cached figure was computed by whatever was

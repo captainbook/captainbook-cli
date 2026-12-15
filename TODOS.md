@@ -2031,6 +2031,13 @@ The fix for the entry above introduced a smaller version of the same problem.
 `redemption_rate`, `total_redeemed_value` and the two series fields are annotated
 to match. That reads as a clean boundary at the version, and there was none.
 
+The three expiry figures carry it too, in the milder "Added in 1.6.0" form, and
+they are the easiest half to check: `expiring_soon`, `expired_value` and
+`expiring_soon_value` are all present in the copy that reads `version: 1.5.0`
+(`git show origin/main:api/statistics/statistics-openapi.yml`, lines 1887, 1902
+and 1905 before this sync). They were added in the 2026-12-11 release and first
+VERSIONED in 1.6.0, which is not what "Added in 1.6.0" says.
+
 The server change shipped in PR #9439 on 2026-12-11; `info.version` did not move
 until #9476. So `1.5.0` was the version both before and after the re-basis, and
 the two byte-different copies carrying it describe OPPOSITE bases — the earlier
@@ -2046,11 +2053,12 @@ computed it, and classify a new-basis number pulled in the 1.5.0 window as an ol
 figure was fetched, against the 2026-12-11 release, and that `info.version` is
 the right check only for a figure about to be pulled.
 
-**Fix:** upstream — say "re-based in the 2026-12-11 release, first documented in
-1.6.0", or equivalent, on the fields that carry the retroactive claim. Do not
-patch the vendored copy: a local correction forks the contract, and this is a
-sentence about upstream's own release history that only upstream can state. File
-on `captainbook/captainbook`, referencing #9469 and #9476.
+**Fix:** raised as captainbook/captainbook#9489, referencing #9469 and #9476 —
+asking for "re-based in the 2026-12-11 release, first documented in 1.6.0", or
+equivalent, on every field carrying the retroactive claim, the three "Added in
+1.6.0" ones included. Re-sync here when it lands. Do not patch the vendored copy:
+a local correction forks the contract, and this is a sentence about upstream's own
+release history that only upstream can state.
 **Why:** the annotation is the fix for a version that did not move, and in its
 current wording it asserts a boundary that version could not have marked — which
 is the same class of error one level down, and the cookbook has to carry the
