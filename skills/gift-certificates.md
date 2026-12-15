@@ -5,9 +5,9 @@ Two distinct resources live under `gift-certificates`:
 - **AvailableGiftCertificate** ("available") — a sellable SKU. The thing a tenant lists for sale. CRUD with **hard-delete** (FK-protected against issued certs).
 - **GiftCertificate** ("issued") — a real instance handed to a recipient, with a redemption code, balance, expiry, status. Issued via `issue`, voided via `void`, redemption email re-sent via `resend`.
 
-Since spec 1.66.0 a voucher is modelled as **two people** — the buyer who paid and the recipient who turns up — and this API surfaces the recipient half. `recipient_email` and `recipient_name` are the recipient's, and the new `recipient_customer_id` links them to a customer record of their own. It is the RECIPIENT's customer id, never the buyer's; the buyer (the certificate's issuer) is not in this response at all.
+Since spec 1.65.0 a voucher is modelled as **two people** — the buyer who paid and the recipient who turns up — and this API surfaces the recipient half. `recipient_email` and `recipient_name` are the recipient's, and the new `recipient_customer_id` links them to a customer record of their own. It is the RECIPIENT's customer id, never the buyer's; the buyer (the certificate's issuer) is not in this response at all.
 
-The same release added a **delivery lifecycle**: `deliver_at` (when the recipient's copy was asked to go out), `delivered_at` (when it first did), and a `scheduled` status for the gap between them.
+The same release added a **delivery lifecycle**: `deliver_at` (when the recipient's copy was asked to go out), `delivered_at` (when it first did), and a `scheduled` status for the gap between them. 1.66.0 then tightened the request half — `deliver_at` requires `send_now` — and 1.67.0 corrected the two field descriptions this page's reading guidance already followed.
 
 ## Endpoints
 
@@ -36,7 +36,7 @@ ceebee inventory gift-certificates list-issued \
 
 Status enum, as READ off a response: `active`, `redeemed`, `partial`, `void`, `expired`, `scheduled`.
 
-`--status` filters only the first five. `scheduled` is derived in the response and is not in the query parameter's enum, so `--status scheduled` is refused locally (the CLI checks the value before sending; the server answers it with a 422).
+`--status` filters only the first five. `scheduled` is derived in the response and is not in the query parameter's enum, so `--status scheduled` is refused locally (the CLI checks the value before sending; the server answers it with a 422). **`--status active` is the way to reach those rows** — it is a superset, not a filter, and every scheduled cert comes back inside it reading `status: "scheduled"`. Since spec 1.67.0 the parameter says so itself, and says to split the rows on the `status` each one carries rather than on `deliver_at`.
 
 Status is derived, not stored, and the order matters: void → expired → redeemed → partial → scheduled → active. A cert that has been spent reads `redeemed` whatever its delivery columns say, so `scheduled` never hides a money state.
 
@@ -48,6 +48,17 @@ ceebee inventory gift-certificates list-issued --format json \
 ```
 
 `scheduled` also does not mean "the date is in the future". A cert whose delivery date has already passed and whose send failed still reads `scheduled`, so one with a past `deliver_at` is a delivery to chase, not one to wait for — which is the other reason to read `deliver_at` rather than the status.
+
+**That recipe finds scheduled deliveries and nothing else, which is a narrower question than "who has not got their voucher".** A cert issued with neither flag — the default, since `send_now` is `false` — was emailed to nobody and reads `deliver_at: null, delivered_at: null`, so it is in none of the above: not `scheduled`, not caught by the `select` above, and sitting under `active` exactly like a delivered one. `delivered_at` is the only field that answers delivery (spec 1.67.0 corrected the two descriptions that said otherwise), so ask it:
+
+```bash
+# Issued but never delivered — scheduled sends AND the ones nobody ever sent.
+ceebee inventory gift-certificates list-issued --status active --format json \
+  | jq '.data[] | select(.delivered_at == null)
+        | {code, recipient_email, deliver_at, status}'
+```
+
+Read `deliver_at` on each row to tell the two apart: a date means a sweep owes the recipient an email, null means a human does (`gift-certificates resend`). Neither is `status`'s to answer.
 
 ### 2. Issue a €100 gift cert and DO NOT email yet
 
@@ -79,7 +90,7 @@ ceebee inventory gift-certificates issue \
 
 Dry-run shows the would-be `GiftCertificate` row and confirms the mailer would fire — without sending. Drop `--dry-run` to commit + email.
 
-### 3b. Issue now, deliver on the day (spec 1.66.0)
+### 3b. Issue now, deliver on the day (spec 1.65.0, tightened in 1.66.0)
 
 Intent: buy the voucher today, put it in the recipient's inbox on Christmas Eve.
 

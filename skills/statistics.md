@@ -208,7 +208,16 @@ period only** — a comparison carries its own copy, and monetary entries in
 
 ### `gift-certs` — `redeemed` changed basis, and figures from before it do not compare
 
-Server PR #9439, merged 2026-12-11, redefined it. It used to mean "has a row in
+**The boundary is statistics spec 1.6.0**, which is the version to quote a figure
+against: `redeemed` measures the old basis up to and including 1.5.0 and the new
+one from 1.6.0, the spec now annotates each field with the version that moved it,
+and the three expiry figures below are all "Added in 1.6.0". (The change shipped
+in server PR #9439 on 2026-12-11 and the version did not move until #9476 — so a
+1.5.0 copy of the spec may describe either basis, and only a 1.6.0 one is
+unambiguous. Check `info.version` in `api/statistics/statistics-openapi.yml`
+before trusting a cached number.)
+
+It used to mean "has a row in
 `gift_card_transactions`". That table is the **sale**
 ledger, written at purchase, never at redemption — so every widget-bought voucher
 counted as redeemed the day it was paid for, and a CS-, import- or workflow-issued

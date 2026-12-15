@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Statistics API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     Analytics and reporting API for CaptainBook booking platform.
     Provides revenue, bookings, products, resources, customers, channels,
@@ -24,6 +24,19 @@ info:
     reads the departure, and occupancy throughout. When
     `meta.dated_by.event` is `trip_departure` the period was interpreted in the
     PRODUCT's calendar rather than the account's.
+
+    ## Versioning
+
+    `info.version` is the only identifier this file has: it is vendored
+    byte-for-byte by `captainbook/captainbook-cli`, which has no other way to
+    tell one copy from another, and there is no generated client on the consumer
+    side to diff. **Move it whenever the contract moves** — a field added, a
+    figure re-based, a description that was wrong — and record which version did
+    it on the field itself (`Added in 1.4.0`, `Re-based in 1.6.0`). Two
+    byte-different copies carrying one version are indistinguishable to anyone
+    holding them. It is a serial number, not a semver range: do not write a
+    `^1.0`-style constraint against it. The URL major (`/api/v1/statistics`) is a
+    separate axis and does not move.
 
   contact:
     name: CaptainBook Engineering
@@ -1862,6 +1875,15 @@ components:
         redeemed:
           type: integer
           description: |
+            **Re-based in 1.6.0.** It measured "has a row in
+            `gift_card_transactions`" up to and including 1.5.0 and measures
+            value spent off the voucher from 1.6.0, so the same account over the
+            same period reports a different figure across that version — and so
+            does `redemption_rate`, which is computed from it. That is a change of
+            MEASUREMENT, not of data: any figure quoted across the boundary is
+            answering a different question, and the two are not reconcilable
+            without re-reading the period.
+
             Certificates with value spent off them (`remaining_amount < amount`).
             NOT "certificates with a transaction" — that was a bug: a
             `gift_card_transactions` row is written at SALE time, so every
@@ -1888,26 +1910,42 @@ components:
           type: integer
           description: |
             Unspent certificates expiring within the next 30 days. The operator's
-            window to do something about a voucher before it lapses.
+            window to do something about a voucher before it lapses. Added in
+            1.6.0.
         total_issued_value:
           type: [number, "null"]
         total_redeemed_value:
           type: [number, "null"]
           description: |
-            Value spent on bookings, `amount - remaining_amount` summed over the
-            certificates `redeemed` counts. Excludes certificates whose buyer was
-            refunded, for the same reason.
+            **Narrowed in 1.6.0**, and now derived from the same expression as
+            `redeemed` so the count and the value cannot disagree — up to 1.5.0
+            the two were computed independently and did. Value spent on bookings,
+            `amount - remaining_amount` summed over the certificates `redeemed`
+            counts. Excludes certificates whose buyer was refunded, for the same
+            reason, which is the part that moves an existing figure.
         outstanding_value:
           type: [number, "null"]
         expired_value:
           type: [number, "null"]
-          description: Unspent value on lapsed certificates. Lost customers, not retained cash.
+          description: |
+            Unspent value on lapsed certificates. Lost customers, not retained
+            cash. Added in 1.6.0.
         expiring_soon_value:
           type: [number, "null"]
-          description: Unspent value on certificates expiring within 30 days.
+          description: |
+            Unspent value on certificates expiring within 30 days. Added in
+            1.6.0.
         redemption_rate:
           type: number
-          description: Percentage (0-100)
+          description: |
+            Percentage (0-100), `redeemed / issued`. It **moved in 1.6.0** for
+            any account with gift sales, because `redeemed` was re-based — read
+            that field before comparing a rate across the version. The direction
+            depends on how the account sold its vouchers and cannot be inferred
+            from the rate itself: the old basis counted a widget sale as a
+            redemption on the day it was paid for (overstating) and missed a
+            CS- or import-issued voucher that was genuinely spent, since those
+            carry no sale row at all (understating).
 
     GiftCertificateSeriesItem:
       type: object
@@ -1918,10 +1956,19 @@ components:
           type: integer
         redeemed:
           type: integer
+          description: |
+            Same predicate as `GiftCertificateData.redeemed`, and **re-based with
+            it in 1.6.0**. The bucket is the certificate's ISSUE date, not the
+            date value was spent off it, so a series row counts vouchers issued
+            that day which have since been redeemed — it does not sum to a
+            redemption timeline.
         issued_value:
           type: [number, "null"]
         redeemed_value:
           type: [number, "null"]
+          description: |
+            Same predicate as `GiftCertificateData.total_redeemed_value`, and
+            **narrowed with it in 1.6.0**.
 
     # ── Summary ──────────────────────────
     SummaryData:

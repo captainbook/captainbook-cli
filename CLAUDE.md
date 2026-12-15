@@ -38,13 +38,13 @@ direction proves every flag the CLI has exists in the spec, the other proves
 every operation and field the spec has is reachable from the CLI. Neither alone
 can see absence.
 
-Five things those tests deliberately do NOT prove, each with its own guard:
+Six things those tests deliberately do NOT prove, each with its own guard:
 
 - **That a value reaches the wire.** A flag can be declared and never wired, and
   both drift directions stay green. `cmd/inventory/wire_capture_test.go` (plus
   the per-sync `wire_capture_134_test.go`, `wire_capture_156_test.go`,
-  `wire_capture_160_test.go`, `wire_capture_163_test.go` and
-  `wire_capture_166_test.go`) and
+  `wire_capture_160_test.go`, `wire_capture_163_test.go`,
+  `wire_capture_166_test.go` and `wire_capture_168_test.go`) and
   `cmd/stats_wire_test.go` assert on the request
   the server actually receives. `wire_capture_160_test.go`,
   `wire_capture_163_test.go` and `wire_capture_166_test.go` also cover the other
@@ -53,6 +53,15 @@ Five things those tests deliberately do NOT prove, each with its own guard:
   asserts it did. Their server-refusal cases are the mirror image, asserting the
   request DID arrive, since an assertion on a response the CLI never fetched
   would pass for the wrong reason.
+- **That a REQUEST SHAPE and a RESPONSE STATUS pair as the spec says.** The
+  1.68.0 sync changed nothing a caller sends and left the whole suite green: the
+  server moved one refusal from the commit to the preview, so what became newly
+  reachable is `dry_run: true` answered `409`, a pairing no declaration
+  anywhere describes. `wire_capture_168_test.go` pins it — the preview reports
+  the refusal rather than rendering a diff, and the server's message survives,
+  because on `DEPARTURE_NOT_BOOKABLE` that sentence is the only thing naming
+  which of the five causes fired. Expect a documentation-only spec bump to need
+  a test of this shape rather than none.
 - **That a flag's TYPE matches the spec.** See
   `TestSpecDrift_FlagTypesMatchSpecTypes`; it reads the LIVE cobra tree, not the
   AST, because an AST walker reads a non-literal field as empty and skips the
@@ -71,7 +80,8 @@ Five things those tests deliberately do NOT prove, each with its own guard:
   maximum on a float flag (`FlagDef.Max` is an int). Read each field's OWN spec
   bound before rolling a bound out across sibling flags; `--day-count`'s
   minimum is 0 where its `--limit` siblings' is 1.
-- **Anything about a RESPONSE.** Every direction above reads the request side.
+- **Anything about a RESPONSE BODY.** Every drift direction above reads the
+  request side, and the pairing guard above it reads only a status.
   `internal/inventory/diff_spec_drift_test.go` covers the one piece of code
   that reads responses — the tuned diff renderers — in both directions: every
   field they format or order is a property of that response schema, and every

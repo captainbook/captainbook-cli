@@ -1381,12 +1381,27 @@ but it means the statistics lane's only change signal is the drift tests, and a
 response-shape change (which nothing pins on this side) would still be
 invisible.
 
-**Fix:** upstream — bump `info.version` on a statistics spec change, and
-ideally give it the `info.description` changelog the inventory spec has. File on
-`captainbook/captainbook`; do not patch the vendored copy, which must stay
-byte-identical.
+**Half of this landed in the 1.6.0 sync.** captainbook/captainbook#9476 moved
+`info.version` to `1.6.0` for the gift-certificate change and added a
+`## Versioning` section stating the rule as policy — move it whenever the
+contract moves, because `info.version` is the only identifier a byte-for-byte
+vendoring client has, and record the version on the field itself. The
+gift-certificate fields now carry `Added in 1.6.0` / `Re-based in 1.6.0`
+annotations. So the version is no longer frozen, and the DISCIPLINE is written
+down where the next author will read it.
+
+**What is still open** is the second half: there is no `info.description`
+changelog, so a reader can see that the contract moved and read per-field
+annotations, but cannot read a release. The Attendance endpoint that prompted
+this entry is still unannotated — it landed under `1.4.0` and nothing says so.
+
+**Fix:** upstream — give the statistics spec the `info.description` changelog the
+inventory spec has, and backfill the Attendance fields with the version that
+added them. File on `captainbook/captainbook`; do not patch the vendored copy,
+which must stay byte-identical.
 **Why:** a version that does not move is worse than no version, because a reader
-reasonably concludes nothing changed.
+reasonably concludes nothing changed. That part is fixed; what remains is that
+the version alone does not say what moved.
 **Effort:** human S / CC S. **Priority:** P3. **Depends on:** upstream.
 
 ## Two new nullable fields can be set but not cleared from a typed flag
@@ -1969,9 +1984,24 @@ still invisible. Demanding every property be ordered would fail the build on
 every spec addition for a cosmetic reason; the two classes that MISREAD a value
 — an instant as a raw ISO string, minor units as a number — are the ones pinned.
 
-## Upstream: the statistics spec changed its contract without moving `info.version`
+## ~~Upstream: the statistics spec changed its contract without moving `info.version`~~ — DONE
 
-`GET /api/v1/statistics/gift-certificates` gained `expiring_soon`,
+Closed upstream by captainbook/captainbook#9476, vendored in the 1.68.0 / 1.6.0
+sync. `info.version` moved to `1.6.0`, every field the change touched now carries
+the version that moved it (`Added in 1.6.0` on the three expiry figures,
+`Re-based in 1.6.0` on `redeemed`, `Narrowed in 1.6.0` on
+`total_redeemed_value`), and the spec gained a `## Versioning` section stating
+the rule it broke: move `info.version` whenever the contract moves, because it is
+the only identifier a byte-for-byte vendoring client has. `skills/statistics.md`
+now quotes figures against that boundary rather than against a merge date.
+
+Still absent, and deliberately not reopened as a blocker: the statistics spec has
+no per-release changelog the way `cli-v1.yaml` does, so the version tells a
+reader THAT the contract moved and the field annotations tell them what, but
+there is no one place to read a release from. Tracked by the older
+Attendance-endpoint entry above rather than duplicated here.
+
+**What it was:** `GET /api/v1/statistics/gift-certificates` gained `expiring_soon`,
 `expiring_soon_value` and `expired_value`, and `redeemed` /
 `total_redeemed_value` changed basis (see `skills/statistics.md`). The spec file
 records all of it in prose and leaves `info.version` at `1.5.0`, where it has
@@ -1985,36 +2015,50 @@ byte-different copies of `statistics-openapi.yml` now both read `1.5.0`, and
 the fields themselves carry no "Added in" annotation, unlike the 1.4.0 ones
 beside them.
 
-**Fix:** raised as captainbook/captainbook#9469, together with the cli-v1
+**Fix:** was raised as captainbook/captainbook#9469, together with the cli-v1
 changelog gap below — one ticket, since both are the same question (what a
-vendoring client can read) about the same upstream change. It asks for the
+vendoring client can read) about the same upstream change. It asked for the
 statistics `info.version` to move and the new fields to be annotated the way
-1.4.0's are. Re-sync here when it lands; nothing in this repo should paper over
-it, since a local edit to a vendored spec forks the contract.
+1.4.0's are, and #9476 delivered both.
 **Why:** the version is how this repo knows which copy it holds, and for the
-statistics lane it is now wrong rather than merely absent.
-**Effort:** human XS / CC XS (upstream). **Priority:** P2. **Depends on:** upstream.
+statistics lane it was wrong rather than merely absent.
 
-## Upstream: cli-v1 is at 1.66.0 and its Changes section stops at 1.64.0
+## ~~Upstream: cli-v1 is at 1.66.0 and its Changes section stops at 1.64.0~~ — DONE
 
-The gift-certificate lifecycle claimed two version numbers and documented
-neither. `info.version` reads `1.66.0`; the newest entry under `## Changes` is
+Closed upstream by captainbook/captainbook#9476, vendored in the 1.68.0 / 1.6.0
+sync. `cli-v1.yaml` now carries 1.65.0, 1.66.0 and 1.67.0 entries under
+`## Changes`, including the one rule this entry said a client could not infer —
+the `status` enum asymmetry — written both in the changelog and on the
+`GET /gift-certs/issued` `status` parameter itself. 1.67.0 is the
+documentation-only bump that backfilled the other two, and it also corrected two
+field descriptions that were WRONG (`GiftCertificate.status` and
+`GiftCertificate.deliver_at` both pointed a client at `deliver_at` to read
+delivery, which carries none of it). This repo's cookbooks already read those two
+fields the corrected way — they were written off the controller during the 1.66.0
+sync, which is what that sync's note about recovering the contract from the
+server source means — so the correction cost no behaviour change here, only the
+version attributions in `skills/gift-certificates.md` and the `--status`
+description, which named 1.66.0 for a field that landed in 1.65.0.
+
+**What it was:** the gift-certificate lifecycle claimed two version numbers and
+documented neither. `info.version` read `1.66.0`; the newest entry under
+`## Changes` was
 `1.64.0` (the non-integer path-parameter fix). The spec's own preamble says a
 gap in the SEQUENCE is normal — a number claimed by an abandoned branch — but
-this is not that: it is the version the file currently declares, and the whole
+that was not this: it was the version the file declared, and the whole
 point of the section is that a vendoring client can read what changed.
 
 Everything the CLI needed was recoverable from the schema diff and the server
-source, which is how this sync was done. The next one may not be so lucky: the
-`send_now` co-requisite and the `deliver_at`/`expires_at` ordering are both
-described only on the field, and the `scheduled` status's exclusion from the
-list filter's enum is described nowhere at all.
+source, which is how that sync was done. The next one might not have been so
+lucky: the `send_now` co-requisite and the `deliver_at`/`expires_at` ordering
+were both described only on the field, and the `scheduled` status's exclusion
+from the list filter's enum was described nowhere at all.
 
-**Fix:** raised as captainbook/captainbook#9469 (same ticket as the statistics
-version gap above), asking for 1.65.0 and 1.66.0 entries — including the
-`status` enum asymmetry between `GiftCertificate.status` and the
+**Fix:** was raised as captainbook/captainbook#9469 (same ticket as the
+statistics version gap above), asking for 1.65.0 and 1.66.0 entries — including
+the `status` enum asymmetry between `GiftCertificate.status` and the
 `GET /gift-certs/issued` `status` parameter, which is the one rule a client
-cannot infer from the file.
-**Why:** the Changes section is the contract's changelog and it does not cover
+cannot infer from the file. #9476 delivered all of it, plus the 1.67.0 entry for
+its own bytes.
+**Why:** the Changes section is the contract's changelog and it did not cover
 the version in the file.
-**Effort:** human XS / CC XS (upstream). **Priority:** P3. **Depends on:** upstream.
