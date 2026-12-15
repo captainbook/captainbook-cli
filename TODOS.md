@@ -2065,6 +2065,40 @@ is the same class of error one level down, and the cookbook has to carry the
 correction instead.
 **Effort:** human XS / CC XS (upstream). **Priority:** P3. **Depends on:** upstream.
 
+## Upstream: `include_trashed`'s description names 5 resources, 19 operations take it
+
+`components/parameters/IncludeTrashed` says it "only applies to resources that
+use Laravel's `SoftDeletes` trait (products, product options, pricing tiers,
+extras, questions)". The parameter is `$ref`'d by 19 operations — the five above
+plus `/availabilities`, `/pricing-categories`, `/discounts`, `/gift-certs/issued`,
+`/customers`, `/bookings`, `/transactions`, `/resources`, `/partners`,
+`/workflows` and three `{id}` variants. For 14 of them the description tells a
+client the parameter it is being handed does nothing.
+
+Verified on gift certificates, which is where it bit. The parent model
+(`vendor/bmbltd/laravel-bookings/src/Models/GiftCertificate.php:26`) uses
+`SoftDeletes`; `GiftCertificateController::void()` persists `void_reason` and
+then calls `$cert->delete()`; `index()` honours the flag twice. So voiding is a
+soft delete and `include_trashed` is the ONLY way to list a voided cert —
+`?status=void` lifts the scope on its own, which is the other thing the spec
+does not say.
+
+The failure mode is quiet, which is why it is worth a ticket rather than a note:
+an agent reads the description, concludes the flag is inert for this resource,
+and gets a list that looks complete because nothing in the response says rows
+were scoped out. Every count taken that way silently excludes voided
+instruments. `skills/gift-certificates.md` now documents the void/soft-delete
+relationship and the `--status void` auto-lift, read off the controller rather
+than off the parameter.
+
+**Fix:** raised as captainbook/captainbook#9490, asking for a RULE rather than a
+list (the list has to be maintained against 19 operations) plus a sentence on
+domain actions that soft-delete, void being the example. Re-sync when it lands.
+Do not patch the vendored copy.
+**Why:** this is the parameter a client consults to decide whether a listing is
+complete, and for 14 operations it answers wrongly.
+**Effort:** human XS / CC XS (upstream). **Priority:** P3. **Depends on:** upstream.
+
 ## ~~Upstream: cli-v1 is at 1.66.0 and its Changes section stops at 1.64.0~~ — DONE
 
 Closed upstream by captainbook/captainbook#9476, vendored in the 1.68.0 / 1.6.0

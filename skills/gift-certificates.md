@@ -40,6 +40,11 @@ Status enum, as READ off a response: `active`, `redeemed`, `partial`, `void`, `e
 
 Status is derived, not stored, and the order matters: void → expired → redeemed → partial → scheduled → active. A cert that has been spent reads `redeemed` whatever its delivery columns say, so `scheduled` never hides a money state.
 
+`void` is the odd one, because it is not a status at all underneath: **voiding soft-deletes the certificate**, and `void` means `deleted_at IS NOT NULL`. So voided certs are absent from an unfiltered `list-issued` — the soft-delete scope removes them before any status is derived. Two consequences worth knowing before you count anything:
+
+- `--status void` works on its own. The server lifts the soft-delete scope for that one value, because the filter's own predicate would otherwise contradict the scope and return zero rows to the CS engineer who just voided a cert.
+- **Any other listing hides them until you pass `--include-trashed`.** A total taken from an unfiltered list is a total over live certs only, and `issued - redeemed - expired` does not recover the voided ones.
+
 **That precedence is why `status` is the wrong key for "what is waiting to be delivered".** `scheduled` means `deliver_at` is set and `delivered_at` is still null — but only on a cert that is in none of the states above it, so a part-spent voucher awaiting delivery reads `partial` and a lapsed one reads `expired`. Ask the delivery columns directly:
 
 ```bash
@@ -52,15 +57,23 @@ ceebee inventory gift-certificates list-issued --format json \
 **That recipe finds scheduled deliveries and nothing else, which is a narrower question than "who has not got their voucher".** A cert issued with neither flag — the default, since `send_now` is `false` — was emailed to nobody and reads `deliver_at: null, delivered_at: null`, so it is in none of the above: not `scheduled`, and not caught by the `select` above. `delivered_at` is the only field that answers delivery (spec 1.67.0 corrected the two descriptions that said otherwise), so ask it, and **pass no `--status` at all**:
 
 ```bash
-# Issued but never delivered — scheduled sends AND the ones nobody ever sent.
+# LIVE certs owed a delivery — scheduled sends AND the ones nobody ever sent.
 ceebee inventory gift-certificates list-issued --format json \
   | jq '.data[] | select(.delivered_at == null)
         | {code, recipient_email, deliver_at, status}'
 ```
 
-The omitted filter is the point, and it is the same precedence trap as above one level out: an undelivered cert that has been part-spent reads `partial` and a lapsed one reads `expired`, so **every** `--status` value drops undelivered rows — `active` included, which holds only the ones in no money state. No status answers this question; the absence of a status predicate is what makes the query complete.
+The omitted filter is the point, and it is the same precedence trap as above one level out: an undelivered cert that has been part-spent reads `partial` and a lapsed one reads `expired`, so **every** `--status` value drops undelivered rows — `active` included, which holds only the ones in no money state. No status answers this question.
 
 Read `deliver_at` on each row to tell the two apart: a date means a sweep owes the recipient an email, null means a human does (`gift-certificates resend`). Neither is `status`'s to answer.
+
+**That list is every LIVE cert owed a delivery, not every cert that was never delivered — voiding soft-deletes.** `void` sets `deleted_at`, so a voided cert leaves the default scope and no amount of `jq` brings it back. That is the right default for this question, because the one action the list leads to is a resend and a voided voucher must never be resent. For the audit question — "did this one ever go out before it was killed?" — lift the scope, and expect `void` rows you must not act on:
+
+```bash
+ceebee inventory gift-certificates list-issued --include-trashed --format json \
+  | jq '.data[] | select(.delivered_at == null)
+        | {code, recipient_email, deliver_at, status}'
+```
 
 ### 2. Issue a €100 gift cert and DO NOT email yet
 
@@ -137,6 +150,7 @@ Without `--recipient-email`, resends to the original recipient. External side ef
 ## Pitfalls
 
 - ⚠️ **`void` requires `cli:cs`, the rest of this resource requires `cli:write`.** A `cli:write`-only token is refused on void alone, and refused **locally** — the CLI checks the ability before it sends (one live `whoami` re-check, then `ABILITY_MISSING` and exit `1`), so the request never leaves the machine. `403 FORBIDDEN` is the server's own spelling of that refusal, and it is what a `cli:cs` token whose user lacks `delete_gift_certificate` gets instead. Check with `ceebee inventory whoami --format json | jq '.data.abilities'` before planning a void; remediation is a checkbox on the token in Settings → API tokens (which an admin has to tick, since `issue_cli_cs_token` is admin-only by default).
+- ⚠️ **`void` is a SOFT delete, and the spec's own `include_trashed` description says otherwise.** That parameter claims it "only applies to" products, product options, pricing tiers, extras and questions — it is `$ref`'d by 19 operations, this one included, and here it is the only way to see a voided certificate (`--status void` also lifts the scope, by itself). Believe the behaviour, not the parameter: raised upstream as captainbook/captainbook#9490 and not patched locally, since a vendored spec is never edited here. The practical rule is that any count off an unfiltered `list-issued` is a count over LIVE certs.
 - ⚠️ **`delete-available` is HARD delete** (not soft). Returns `409 RESOURCE_IN_USE` if any issued `GiftCertificate` still references the SKU. Either void all issued certs first — which needs that `cli:cs` token, not the `cli:write` `delete-available` itself runs on — or accept the orphaning. There is no `restore-available` — once deleted, the SKU is gone.
 - ⚠️ **No server-side dry-run on `delete-available`.** CLI rejects `--dry-run`. Check references first: `ceebee inventory gift-certificates list-issued --code <SKU-name> --format json | jq '.data | length'`.
 - ⚠️ **`issue --send-now=true` is a one-way email trigger.** There is no "unsend"; voiding the cert with `--notify-recipient=true` is the closest you get. Default is `false` deliberately so an LLM doesn't accidentally dispatch a redemption email mid-experimentation.
