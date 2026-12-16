@@ -208,26 +208,22 @@ period only** — a comparison carries its own copy, and monetary entries in
 
 ### `gift-certs` — `redeemed` changed basis, and figures from before it do not compare
 
-**Statistics spec 1.6.0 is the first version that states the basis unambiguously**,
-and that is all a version can do here. It annotates each field with the release
-that moved it — `Re-based in 1.6.0` on `redeemed`, `Narrowed in 1.6.0` on
-`total_redeemed_value`, `Added in 1.6.0` on the three expiry figures — so a
-1.6.0 copy can be read for the basis. A **1.5.0 copy cannot**: the server change
-shipped in PR #9439 on 2026-12-11 and `info.version` did not move until #9476,
-so 1.5.0 was the version both before and after, and the two byte-different copies
-carrying it describe opposite bases.
+**The boundary is the 2026-12-11 release, not a spec version** — and since spec
+1.7.0 the file says so itself, on every field the change touched. Read it there:
+`redeemed` carries "Re-based in the 2026-12-11 release, first documented in
+1.6.0", and the three expiry figures carry "read the field's presence, not the
+version".
 
-Note what that does and does not let you check. The spec's own wording — old
-basis "up to and including 1.5.0" — reads as a clean cut and is not one; it is
-upstream's, not corrected here (a vendored spec is never edited locally), and it
-is raised as captainbook/captainbook#9489. The same goes for the three expiry
-figures' "Added in 1.6.0": they are in the 1.5.0 copy too. **A figure's basis is a property of the server release that
-produced it, not of the spec copy you hold now.** So `info.version` in
-`api/statistics/statistics-openapi.yml` cannot settle a number already in hand:
-it describes today's contract, while a cached figure was computed by whatever was
-deployed when it was fetched. The question to ask of a cached number is **when it
-was fetched**, against the 2026-12-11 release; the spec version is the right
-check only for a figure you are about to pull.
+The version cannot be the boundary because it moved after the change: the
+behaviour shipped on 2026-12-11 and `info.version` did not move until 2026-12-14,
+so two byte-different copies both read `1.5.0` — one describing the
+`gift_card_transactions` predicate, one describing this — with nothing in either
+to say which. **A figure's basis is a property of the server release that
+produced it, not of the spec copy you hold.** So `info.version` cannot settle a
+number already in hand: it describes today's contract, while a cached figure was
+computed by whatever was deployed when it was fetched. Ask **when it was
+fetched**, against 2026-12-11. The version is the right check only for a figure
+you are about to pull.
 
 It used to mean "has a row in
 `gift_card_transactions`". That table is the **sale**

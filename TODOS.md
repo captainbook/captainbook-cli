@@ -2023,9 +2023,24 @@ statistics `info.version` to move and the new fields to be annotated the way
 **Why:** the version is how this repo knows which copy it holds, and for the
 statistics lane it was wrong rather than merely absent.
 
-## Upstream: the 1.6.0 annotations date the re-basis to a cut that never happened
+## ~~Upstream: the 1.6.0 annotations date the re-basis to a cut that never happened~~ — DONE
 
-The fix for the entry above introduced a smaller version of the same problem.
+Closed upstream by captainbook/captainbook#9493, vendored at statistics 1.7.0.
+All seven annotations now date the change to the 2026-12-11 release and let the
+version say only when it was first documented, the three expiry figures say to
+read the field's presence rather than the version, and the `## Versioning`
+section gained the rule the policy was missing: name a version as the boundary
+only when the bytes and the behaviour moved together, and annotate by release
+date when the version lagged. It also drops `Re-based in 1.6.0` as a style
+example, which was the one annotation that could not honestly name itself.
+
+`skills/statistics.md` carried the qualification as a stopgap while this was
+open; with the spec stating it, the cookbook now points AT the spec instead of
+correcting it, and keeps only the operational rule — date a cached figure by when
+it was fetched, against 2026-12-11.
+
+**What it was:** the fix for the entry above introduced a smaller version of the
+same problem.
 `GiftCertificateData.redeemed` now reads "It measured ... up to and including
 1.5.0 and measures value spent off the voucher from 1.6.0", and
 `redemption_rate`, `total_redeemed_value` and the two series fields are annotated
@@ -2053,17 +2068,16 @@ computed it, and classify a new-basis number pulled in the 1.5.0 window as an ol
 figure was fetched, against the 2026-12-11 release, and that `info.version` is
 the right check only for a figure about to be pulled.
 
-**Fix:** raised as captainbook/captainbook#9489, referencing #9469 and #9476 —
+**Fix:** was raised as captainbook/captainbook#9489, referencing #9469 and #9476 —
 asking for "re-based in the 2026-12-11 release, first documented in 1.6.0", or
 equivalent, on every field carrying the retroactive claim, the three "Added in
-1.6.0" ones included. Re-sync here when it lands. Do not patch the vendored copy:
-a local correction forks the contract, and this is a sentence about upstream's own
-release history that only upstream can state.
-**Why:** the annotation is the fix for a version that did not move, and in its
-current wording it asserts a boundary that version could not have marked — which
-is the same class of error one level down, and the cookbook has to carry the
-correction instead.
-**Effort:** human XS / CC XS (upstream). **Priority:** P3. **Depends on:** upstream.
+1.6.0" ones included. #9493 delivered all of it, and did not patch the vendored
+copy on the way: a local correction would have forked the contract, and this was a
+sentence about upstream's own release history that only upstream could state.
+**Why:** the annotation was the fix for a version that did not move, and in its
+original wording it asserted a boundary that version could not have marked — the
+same class of error one level down, with the cookbook carrying the correction
+until it landed.
 
 ## Upstream: `include_trashed`'s description names 5 resources, 19 operations take it
 
