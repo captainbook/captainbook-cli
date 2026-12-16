@@ -50,9 +50,12 @@ Status is derived, not stored, and the order matters: void → expired → redee
 Collect the rows once, across **every page**. `list-issued` pages at 50 by default (200 max) and **the CLI does not follow the cursor for you**, so a bare `list-issued | jq` answers a delivery question from the first 50 certificates and looks complete doing it:
 
 ```bash
-# All issued certs, every page. Add --include-trashed to include voided ones.
+# All issued certs, every page, as one JSON object per line in a temp file.
+# Add --include-trashed to the list-issued call to include voided ones.
 set -u
-CURSOR=""; CERTS="[]"
+CERTS=$(mktemp) || { echo "mktemp failed" >&2; return 1 2>/dev/null || exit 1; }
+trap 'rm -f "$CERTS"' EXIT
+CURSOR=""
 while : ; do
   # Build the cursor argument positionally. Do NOT write ${CURSOR:+--cursor "$CURSOR"}:
   # bash splits that into two words but zsh keeps it as one, so the same line
@@ -61,19 +64,27 @@ while : ; do
   if [ -n "$CURSOR" ]; then set -- --cursor "$CURSOR"; fi
 
   PAGE=$(ceebee inventory gift-certificates list-issued \
-    --limit 200 "$@" --format json) || { echo "list failed; the set below is PARTIAL" >&2; return 1 2>/dev/null || exit 1; }
+    --limit 200 "$@" --format json) || { echo "list failed; the set is PARTIAL" >&2; return 1 2>/dev/null || exit 1; }
 
-  CERTS=$(jq -n --argjson a "$CERTS" --argjson p "$(printf '%s' "$PAGE" | jq '.data')" '$a + $p')
+  # Append through a PIPE. Never hold the growing set in a shell variable and
+  # pass it with --argjson: one argument is capped at 32 pages (128 KiB on a
+  # 4 KiB-page Linux), and past that jq cannot start, the command substitution
+  # silently yields "", every later page merges into nothing, and the filters
+  # print no rows. An empty report is precisely what "nothing is undelivered"
+  # looks like, which is the failure this whole section exists to avoid.
+  printf '%s' "$PAGE" | jq -c '.data[]' >> "$CERTS" \
+    || { echo "jq failed; the set is PARTIAL" >&2; return 1 2>/dev/null || exit 1; }
+
   CURSOR=$(printf '%s' "$PAGE" | jq -r '.pagination.cursor_next // empty')
   [ -n "$CURSOR" ] || break
 done
 ```
 
-Bail on a failed page rather than carrying on, because the whole point of these queries is a claim about what is NOT there, and a short set reads identically to a complete one. Then each question is a filter over `$CERTS`:
+Every step bails rather than carrying on, the `jq` included, because the whole point of these queries is a claim about what is NOT there and a short set reads identically to a complete one. Then each question is a filter over the file:
 
 ```bash
 # Waiting to be delivered: a date was chosen and the send has not happened.
-printf '%s' "$CERTS" | jq '.[] | select(.deliver_at != null and .delivered_at == null)'
+jq 'select(.deliver_at != null and .delivered_at == null)' "$CERTS"
 ```
 
 `scheduled` also does not mean "the date is in the future". A cert whose delivery date has already passed and whose send failed still reads `scheduled`, so one with a past `deliver_at` is a delivery to chase, not one to wait for — which is the other reason to read `deliver_at` rather than the status.
@@ -82,13 +93,13 @@ printf '%s' "$CERTS" | jq '.[] | select(.deliver_at != null and .delivered_at ==
 
 ```bash
 # LIVE certs owed a delivery — scheduled sends AND the ones nobody ever sent.
-printf '%s' "$CERTS" | jq '.[] | select(.delivered_at == null)
-  | {code, recipient_email, deliver_at, status}'
+jq 'select(.delivered_at == null)
+  | {id, code, recipient_email, deliver_at, status}' "$CERTS"
 ```
 
 The omitted filter is the point, and it is the same precedence trap as above one level out: an undelivered cert that has been part-spent reads `partial` and a lapsed one reads `expired`, so **every** `--status` value drops undelivered rows — `active` included, which holds only the ones in no money state. No status answers this question.
 
-Read `deliver_at` on each row to tell the two apart: a date means a sweep owes the recipient an email, null means a human does (`gift-certificates resend`). Neither is `status`'s to answer.
+Read `deliver_at` on each row to tell the two apart: a date means a sweep owes the recipient an email, null means a human does (`gift-certificates resend`). Neither is `status`'s to answer. `id` is in the projection because that is what `resend` takes — the path is `/gift-certs/issued/{id}/resend`, so the `code` identifies the voucher to a human and not to the command.
 
 **That list is every LIVE cert owed a delivery, not every cert that was never delivered — voiding soft-deletes.** `void` sets `deleted_at`, so a voided cert leaves the default scope and no amount of `jq` brings it back. That is the right default for this question, because the one action the list leads to is a resend and a voided voucher must never be resent.
 
@@ -96,8 +107,8 @@ For the audit question — "did this one ever go out before it was killed?" — 
 
 ```bash
 # Re-collect with the soft-delete scope lifted, then the same question.
-printf '%s' "$CERTS" | jq '.[] | select(.delivered_at == null)
-  | {code, recipient_email, deliver_at, status, void_reason}'
+jq 'select(.delivered_at == null)
+  | {id, code, recipient_email, deliver_at, status, void_reason}' "$CERTS"
 ```
 
 `void_reason` is in the projection because it is what separates the two populations once they are mixed: a row carrying one is a killed voucher to leave alone, not a delivery to chase.
@@ -182,7 +193,7 @@ Without `--recipient-email`, resends to the original recipient. External side ef
 - ⚠️ **No server-side dry-run on `delete-available`.** CLI rejects `--dry-run`, so the reference check is yours to run — and `--code` is NOT it. `code` is an exact match on the certificate's own redemption code, not the SKU's name, so `list-issued --code <SKU-name>` matches nothing and reports zero references for a SKU with hundreds. **This endpoint has no SKU filter at all** (`limit`, `cursor`, `include_trashed`, `status`, `recipient_email`, `code`, `since` is the whole list), so the check has to be client-side over every page — collect `$CERTS` with the loop above, then:
 
     ```bash
-    printf '%s' "$CERTS" | jq --arg sku "$SKU_ID" '[.[] | select(.available_gift_certificate_id == $sku)] | length'
+    jq -s --arg sku "$SKU_ID" '[.[] | select(.available_gift_certificate_id == $sku)] | length' "$CERTS"
     ```
 
     `$SKU_ID` is the id from `list-available`, not the name. Leave `--include-trashed` OFF here: voiding clears the block, so the rows that can 409 you are exactly the live ones.
