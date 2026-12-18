@@ -176,15 +176,20 @@ func giftCertificatesDefs() []CommandDef {
 			Kind: KindRead, Verb: "GET", Path: "/gift-certs/issued", Ability: invpkg.Read,
 			Flags: []FlagDef{
 				{Name: "limit", Type: "int", Min: 1, Max: 200}, {Name: "cursor", Type: "string"},
-				// The five FILTERABLE states, which since 1.66.0 are a strict
-				// subset of the states a cert can READ. `scheduled` (a deferred
-				// delivery whose date has not arrived) is derived in the
-				// response and absent from the query parameter's own enum, so
-				// the server answers --status scheduled with a 422. The enum
-				// gate that reads the leading run of this description refuses it
-				// locally instead; the sentence is here so an agent that just
-				// read "status": "scheduled" off a list knows why.
-				{Name: "status", Type: "string", Description: "active|redeemed|partial|void|expired — the filterable states. A cert may also READ as scheduled (delivery deferred, spec 1.66.0); that state has no filter; list and select on deliver_at instead"},
+				// The five FILTERABLE states, which since 1.65.0 are a strict
+				// subset of the states a cert can READ. `scheduled` is derived
+				// in the response and absent from the query parameter's own
+				// enum, so the server answers --status scheduled with a 422. The
+				// enum gate that reads the leading run of this description
+				// refuses it locally instead; the sentence is here so an agent
+				// that just read "status": "scheduled" off a list knows why.
+				//
+				// It points at --status active rather than at deliver_at, which
+				// is the correction spec 1.67.0 made on the parameter itself:
+				// active is the SUPERSET that returns these rows, and a
+				// delivered cert KEEPS the deliver_at the buyer chose, so that
+				// date is present on both states and classifies neither.
+				{Name: "status", Type: "string", Description: "active|redeemed|partial|void|expired — the filterable states. A cert may also READ as scheduled (spec 1.65.0: deliver_at set, delivered_at still null); that state has no filter, and --status active is the superset returning those rows — split them on the status each row carries, not on deliver_at"},
 				{Name: "recipient-email", Type: "string", Description: "Filter by recipient email"},
 				{Name: "code", Type: "string", Description: "Filter by code"},
 				{Name: "since", Type: "string", Description: "ISO 8601 lower-bound on updated_at"},

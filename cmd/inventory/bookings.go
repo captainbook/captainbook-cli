@@ -245,18 +245,23 @@ func bookingsDefs() []CommandDef {
 				"as on the dashboard, which warns on screen. This surface warns in that field " +
 				"instead, and `[]` means the mix satisfies every rule.\n\n" +
 				"--dry-run refuses everything it can already decide — a closed departure, one " +
-				"short of seats, outside the token's business unit, or carrying a pricing " +
+				"short of seats, outside the token's business unit, carrying a pricing " +
 				"category, extra, answer, --resource-id or --branding-id that does not belong " +
-				"to it — so an approval is never parked for a payload the commit would reject. " +
-				"Two causes stay commit-only because they live inside the booking engine: the " +
-				"departure's cut-off window, and a party size no pricing tier covers. Both " +
-				"answer 409 DEPARTURE_NOT_BOOKABLE and RELEASE their idempotency key, as do " +
+				"to it, or (since spec 1.68.0) a per-group party with no guest in the PRIMARY " +
+				"pricing category — so an approval is never parked for a payload the commit " +
+				"would reject. THREE causes stay commit-only: the departure's cut-off window " +
+				"and a party size no pricing tier covers, both of which live inside the booking " +
+				"engine, and on a FLEET the per-unit half of the primary-guest rule, because " +
+				"which units a party is seated on is decided by the write. All three answer " +
+				"409 DEPARTURE_NOT_BOOKABLE and RELEASE their idempotency key, as do " +
 				"CAPACITY_UNAVAILABLE and NO_RESOURCE_AVAILABLE — retry the identical call " +
-				"under the SAME key rather than minting a new one.",
+				"under the SAME key rather than minting a new one. On this code READ THE " +
+				"SERVER'S MESSAGE: it is the only thing that says which of the causes fired, " +
+				"and for the primary-category one it names the category to add.",
 			Flags: []FlagDef{
 				{Name: "availability-id", Type: "int", Required: true, Min: 1, Description: "The departure to book (an availability id, from availabilities list)"},
 				{Name: "booking-type", Type: "string", Required: true, Description: "booking|reservation — a real booking, or a hold that expires"},
-				{Name: "guests", Type: "json", Required: true, Description: `Guest mix keyed by PRICING CATEGORY id, as JSON or @file.json: {"3": 2, "4": 1}. The head count is the sum and is not sent separately`},
+				{Name: "guests", Type: "json", Required: true, Description: `Guest mix keyed by PRICING CATEGORY id, as JSON or @file.json: {"3": 2, "4": 1}. The head count is the sum and is not sent separately. On a product priced per GROUP with two or more categories the mix must include a guest in the PRIMARY category (the one carrying the group's price); a party of secondary-category guests alone is refused 409 DEPARTURE_NOT_BOOKABLE naming the category to add`},
 				{Name: "is-refundable", Type: "bool", Required: true, Description: "Whether the booking is refundable (required, as on the dashboard form)"},
 				{Name: "customer-id", Type: "string", Description: "An existing customer by UUID (customers.id is a UUID, unlike every other id here). Mutually exclusive with --customer"},
 				{Name: "customer", Type: "json", Description: `Create a new customer, as JSON or @file.json: {"name": "...", "country": "GR", "email": "...", "phone": "...", "zip_code": "..."}. name and country (ISO 3166-1 alpha-2) are required. Mutually exclusive with --customer-id`},

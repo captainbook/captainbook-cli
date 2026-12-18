@@ -208,7 +208,24 @@ period only** — a comparison carries its own copy, and monetary entries in
 
 ### `gift-certs` — `redeemed` changed basis, and figures from before it do not compare
 
-Server PR #9439, merged 2026-12-11, redefined it. It used to mean "has a row in
+**The boundary is the 2026-12-11 release, not a spec version** — and since spec
+1.7.0 the file says so itself, on every field the change touched. Read it there:
+`redeemed` carries "Re-based in the 2026-12-11 release, first documented in
+1.6.0", and the three expiry figures carry "read the field's presence, not the
+version".
+
+The version cannot be the boundary because it moved after the change: the
+behaviour shipped on 2026-12-11 and `info.version` did not move until 2026-12-14,
+so two byte-different copies both read `1.5.0` — one describing the
+`gift_card_transactions` predicate, one describing this — with nothing in either
+to say which. **A figure's basis is a property of the server release that
+produced it, not of the spec copy you hold.** So `info.version` cannot settle a
+number already in hand: it describes today's contract, while a cached figure was
+computed by whatever was deployed when it was fetched. Ask **when it was
+fetched**, against 2026-12-11. The version is the right check only for a figure
+you are about to pull.
+
+It used to mean "has a row in
 `gift_card_transactions`". That table is the **sale**
 ledger, written at purchase, never at redemption — so every widget-bought voucher
 counted as redeemed the day it was paid for, and a CS-, import- or workflow-issued

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Statistics API
-  version: 1.5.0
+  version: 1.7.0
   description: |
     Analytics and reporting API for CaptainBook booking platform.
     Provides revenue, bookings, products, resources, customers, channels,
@@ -24,6 +24,29 @@ info:
     reads the departure, and occupancy throughout. When
     `meta.dated_by.event` is `trip_departure` the period was interpreted in the
     PRODUCT's calendar rather than the account's.
+
+    ## Versioning
+
+    `info.version` is the only identifier this file has: it is vendored
+    byte-for-byte by `captainbook/captainbook-cli`, which has no other way to
+    tell one copy from another, and there is no generated client on the consumer
+    side to diff. **Move it whenever the contract moves** — a field added, a
+    figure re-based, a description that was wrong — and record which version did
+    it on the field itself (`Added in 1.4.0`). Two byte-different copies
+    carrying one version are indistinguishable to anyone holding them. It is a
+    serial number, not a semver range: do not write a `^1.0`-style constraint
+    against it. The URL major (`/api/v1/statistics`) is a separate axis and does
+    not move.
+
+    **Name a version as the boundary only when the bytes and the behaviour moved
+    together.** Where the version moved AFTER the change it describes — a
+    behaviour that shipped unversioned and was published later — the version
+    cannot be the boundary: the earlier number is carried by two copies
+    describing opposite behaviour, and a reader who dates a figure by the version
+    they hold dates it wrong. Annotate those by RELEASE DATE instead, and let the
+    version say only when the change was first written down: the gift-certificate
+    fields below read `Re-based in the 2026-12-11 release, first documented in
+    1.6.0` for exactly that reason.
 
   contact:
     name: CaptainBook Engineering
@@ -1862,6 +1885,23 @@ components:
         redeemed:
           type: integer
           description: |
+            **Re-based in the 2026-12-11 release, first documented in 1.6.0.**
+            The measurement moved on 2026-12-11; `info.version` did not move
+            until 2026-12-14. So two byte-different copies of this file carry
+            `1.5.0` — one describing the `gift_card_transactions` predicate, one
+            describing this — and nothing in either lets a holder tell which
+            sentence applies to it. A figure's basis is a property of the SERVER
+            RELEASE that produced it: date it by when it was fetched, never by
+            the `info.version` you hold.
+
+            It measured "has a row in `gift_card_transactions`" before that
+            release and measures value spent off the voucher from it, so the same
+            account over the same period reports a different figure either side —
+            and so does `redemption_rate`, which is computed from it. That is a
+            change of MEASUREMENT, not of data: any figure quoted across the
+            boundary is answering a different question, and the two are not
+            reconcilable without re-reading the period.
+
             Certificates with value spent off them (`remaining_amount < amount`).
             NOT "certificates with a transaction" — that was a bug: a
             `gift_card_transactions` row is written at SALE time, so every
@@ -1888,26 +1928,52 @@ components:
           type: integer
           description: |
             Unspent certificates expiring within the next 30 days. The operator's
-            window to do something about a voucher before it lapses.
+            window to do something about a voucher before it lapses. Added in the
+            2026-12-11 release, first documented in 1.6.0 — a copy carrying
+            `1.5.0` may already have it, so read the field's presence, not the
+            version.
         total_issued_value:
           type: [number, "null"]
         total_redeemed_value:
           type: [number, "null"]
           description: |
-            Value spent on bookings, `amount - remaining_amount` summed over the
-            certificates `redeemed` counts. Excludes certificates whose buyer was
-            refunded, for the same reason.
+            **Narrowed in the 2026-12-11 release, first documented in 1.6.0**
+            (see `redeemed` for why the version is not the boundary), and now
+            derived from the same expression as `redeemed` so the count and the
+            value cannot disagree — before that release the two were computed
+            independently and did. Value spent on bookings,
+            `amount - remaining_amount` summed over the certificates `redeemed`
+            counts. Excludes certificates whose buyer was refunded, for the same
+            reason, which is the part that moves an existing figure.
         outstanding_value:
           type: [number, "null"]
         expired_value:
           type: [number, "null"]
-          description: Unspent value on lapsed certificates. Lost customers, not retained cash.
+          description: |
+            Unspent value on lapsed certificates. Lost customers, not retained
+            cash. Added in the 2026-12-11 release, first documented in 1.6.0 — a
+            copy carrying `1.5.0` may already have it, so read the field's
+            presence, not the version.
         expiring_soon_value:
           type: [number, "null"]
-          description: Unspent value on certificates expiring within 30 days.
+          description: |
+            Unspent value on certificates expiring within 30 days. Added in the
+            2026-12-11 release, first documented in 1.6.0 — a copy carrying
+            `1.5.0` may already have it, so read the field's presence, not the
+            version.
         redemption_rate:
           type: number
-          description: Percentage (0-100)
+          description: |
+            Percentage (0-100), `redeemed / issued`. It **moved in the
+            2026-12-11 release** (first documented in 1.6.0) for any account with
+            gift sales, because `redeemed` was re-based — read that field before
+            comparing a rate across that release, and note that the version is
+            NOT the boundary. The direction depends on how the account sold its
+            vouchers and cannot be inferred from the rate itself: the old basis
+            counted a widget sale as a redemption on the day it was paid for
+            (overstating) and missed a CS- or import-issued voucher that was
+            genuinely spent, since those carry no sale row at all
+            (understating).
 
     GiftCertificateSeriesItem:
       type: object
@@ -1918,10 +1984,20 @@ components:
           type: integer
         redeemed:
           type: integer
+          description: |
+            Same predicate as `GiftCertificateData.redeemed`, and **re-based with
+            it in the 2026-12-11 release**, first documented in 1.6.0. The bucket
+            is the certificate's ISSUE date, not the date value was spent off it,
+            so a series row counts vouchers issued that day which have since been
+            redeemed — it does not sum to a redemption timeline.
         issued_value:
           type: [number, "null"]
         redeemed_value:
           type: [number, "null"]
+          description: |
+            Same predicate as `GiftCertificateData.total_redeemed_value`, and
+            **narrowed with it in the 2026-12-11 release**, first documented in
+            1.6.0.
 
     # ── Summary ──────────────────────────
     SummaryData:

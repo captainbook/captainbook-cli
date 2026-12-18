@@ -88,7 +88,7 @@ ceebee inventory bookings create \
 ceebee inventory bookings create --idempotency-key "$KEY" ...   # same flags, minus --dry-run
 ```
 
-Six things that are easy to get wrong:
+Seven things that are easy to get wrong:
 
 - **It charges nothing.** `--payment-method` records how the customer *is paying*; `--deposit` is money **already received**, in the account currency's minor units (`20000` = €200.00). `--payment-method card` is refused on every account — this endpoint has no card flow, so take card payments in the dashboard.
 - **A non-zero `--deposit` requires `--currency`**, and the server *validates* it against the account currency rather than converting. The CLI refuses the pair locally if you omit it.
@@ -96,6 +96,7 @@ Six things that are easy to get wrong:
 - **Name the customer exactly once**: `--customer-id` (a UUID — `customers.id` is the one id here that is not an integer) **or** `--customer`. Both, or neither, is a 422.
 - **Fares come from the product's pricing policy.** `prices` and `price` are refused, not dropped, so a negotiated price cannot be reported back as applied. Enter one in the dashboard.
 - **Read `guest_mix_warnings` on the response.** A product may require one guest type to travel with another (a child with an adult). Staff may book past that rule, as on the dashboard — which warns on screen. This surface warns in that field instead, and `[]` means the mix satisfies every rule. Report a non-empty one.
+- **On a per-GROUP product, the mix needs a guest in the PRIMARY pricing category.** That is the category carrying the group's price; the others carry headcount at fare 0 — a jet ski whose primary is Driver, booked with Passengers only, is a party the server refuses rather than books at zero. It answers `409 DEPARTURE_NOT_BOOKABLE`, and `error.message` **names the category to add**, which is the only thing separating it from this code's other causes. Per-person products and single-category products are not affected: every guest is a primary guest. The CLI does not pre-empt this — it cannot see the product's pricing mode or which of its categories is primary from a `--guests` object — so it is the server's refusal to make.
 
 A hold rather than a booking swaps which fields are legal:
 
@@ -108,6 +109,18 @@ ceebee inventory bookings create \
 `--expiry` is in **SECONDS** (`1800` is half an hour; the configured default is 600). It is **required** on a reservation and refused on a booking, and a reservation refuses `--deposit`, `--payment-method` and `--payment-notes` — a hold records no payment. The CLI refuses each of those combinations locally.
 
 Three of this endpoint's refusals **release their idempotency key**, because each describes a passing state: `CAPACITY_UNAVAILABLE`, `DEPARTURE_NOT_BOOKABLE` and `NO_RESOURCE_AVAILABLE`. Retry the identical call under the **same** key rather than minting a new one — a fresh key on a retry is how an approval that was granted during a busy minute becomes un-approvable after a cancellation frees the seat.
+
+**What a clean dry run does and does not prove.** The preview rejects everything it can decide from the payload and the product: a departure that is not a product-option departure or belongs to another business unit, a pricing category, extra, answer, `resource_id` or `branding_id` that is not the departure's, and — since spec **1.68.0** — the per-group party with no primary-category guest above. Before 1.68.0 that last one previewed `200` with `would_apply: true` and was refused on the commit, so an operator could be handed a card to approve for a booking the write would never take; the payloads affected are only ones the commit was already rejecting, so nothing that previewed and committed cleanly before behaves differently.
+
+Three causes stay **commit-only**, and a clean preview is silent on all three:
+
+| Cause | Why the preview cannot see it |
+|---|---|
+| The departure's cut-off window | Lives inside the booking engine; a second implementation would drift from it |
+| A party size no pricing tier covers | Same |
+| On a FLEET, a unit with no primary guest | Which units the party is seated on does not exist until the write packs them |
+
+All three answer `409 DEPARTURE_NOT_BOOKABLE` and all three release their key, so the commit is still the only thing that proves a booking is takeable. Treat the preview as a payload check, not an approval.
 
 ### 0b. Amend a booking's notes (`update`)
 

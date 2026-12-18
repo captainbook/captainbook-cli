@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Inventory CLI API
-  version: 1.66.0
+  version: 1.68.0
   description: |
     Internal HTTP JSON API serving the CaptainBook inventory CLI client
     (which lives in a separate repository). Primary consumer is Claude Code
@@ -165,6 +165,114 @@ info:
     known consumer; breaking changes ship here without a major bump and are
     marked **Breaking** below. The URL major (`/api/v1/cli`) is a separate axis
     and does not move.
+
+    - **1.68.0** — **Fixed on the DRY RUN of `POST /bookings`.** A per-group
+      party with nobody in the pricing category that carries the group's price
+      is now refused `409 DEPARTURE_NOT_BOOKABLE` on the PREVIEW as well as the
+      commit. The commit always refused it; the dry run answered `200` with
+      `would_apply: true`, so a caller — or an operator's confirmation card —
+      was told a booking was applicable and then refused on approval. Nothing a
+      caller sends changes, and a payload that previewed and committed cleanly
+      before still does: the only requests affected are ones the commit was
+      already rejecting.
+
+      It applies to a product priced per GROUP with two or more pricing
+      categories, where the money sits on the primary category and the others
+      carry headcount at fare 0 — a jet ski whose primary is Driver, booked
+      with Passengers only. `error.message` names the category to add. A
+      per-person product, or any product with a single category, is not
+      affected: every guest is a primary guest.
+
+      One half stays commit-only and cannot move: on a FLEET, each unit needs a
+      primary guest, and which units a party is seated on does not exist until
+      the write packs them.
+
+      The refusal RELEASES its `Idempotency-Key`, as every
+      `DEPARTURE_NOT_BOOKABLE` on this endpoint does — the preview now answers
+      it one frame ahead of the engine, and the key behaves the same either way.
+      Correct the party and resend under the same key.
+
+    - **1.67.0** — Documentation only; no endpoint, payload or status changed.
+      Backfills the two entries below, which shipped without one: this file
+      declared **1.66.0** while the newest entry here described **1.64.0**, so a
+      client holding either copy could read a version that named nothing. The
+      number moves again because the BYTES did — the preamble above promises a
+      vendoring client can tell its copy apart by reading `info.version`, and a
+      documentation-only change makes a copy it otherwise cannot (same reason as
+      1.42.0, 1.43.0 and 1.26.0). Nothing a correct client does needs to change.
+
+      **Two descriptions were also WRONG and are corrected.** Both told a client
+      to read delivery off `deliver_at`, which carries none of it:
+
+      - `GiftCertificate.status` said `scheduled` meant `deliver_at` "has not
+        been reached". It is `deliver_at IS NOT NULL AND delivered_at IS NULL`,
+        so the date arriving does not clear it — a successful send does. A
+        client that treated the date as the exit condition would read an
+        undelivered voucher as delivered.
+      - `GiftCertificate.deliver_at` said null meant the certificate "was sent
+        immediately". It means no delivery was SCHEDULED, and `send_now`
+        defaults to false — so a certificate issued without either field was
+        emailed to nobody and still reads null there. The old text had a client
+        reporting an unsent voucher as delivered, on the field that is null in
+        every ordinary issue.
+
+      Both now point at `delivered_at`, which is the only field that answers the
+      question, and the `status` filter says to split rows on the `status` each
+      one carries rather than on `deliver_at` — a delivered certificate keeps
+      the date the buyer chose, so it is present on both states and classifies
+      neither.
+
+    - **1.66.0** — **Breaking for a caller already sending `deliver_at`.** Two
+      ways `POST /gift-certs/issued` got stricter; both are on the field.
+
+      - `deliver_at` now **requires `send_now: true`** and is refused with `422`
+        without it. `send_now` decides WHETHER the recipient is emailed and
+        `deliver_at` only decides WHEN, so the pair "`send_now` absent or false,
+        `deliver_at` set" asked the daily sweep to email a recipient the caller
+        had not enabled sending for. It used to be accepted and then delivered.
+      - `deliver_at` against `expires_at` is compared **as instants, not as
+        days**. Both sides used to be normalised to midnight, so a delivery at
+        20:00 passed the guard against a 10:00 expiry and was stored at 20:00 —
+        the recipient got a voucher ten hours after it died, which is the exact
+        outcome the guard exists to prevent. A caller sending a date-only
+        `deliver_at` (the documented format) sees no change unless `expires_at`
+        falls earlier the same day.
+
+    - **1.65.0** — Additive on both sides, plus **one enum value the read
+      surface emits and the filter refuses**. A gift voucher is now modelled as a
+      buyer and a recipient with a lifecycle between them.
+
+      - `GiftCertificate` gains `recipient_customer_id`, `deliver_at` and
+        `delivered_at`. The recipient is a customer record in their own right
+        rather than a typed email. Null `recipient_customer_id` means UNKNOWN,
+        not "no recipient" — every certificate issued before the link existed
+        reads null, as does any row whose recipient address could not be parsed,
+        and `recipient_email` is always populated, so do not conclude from the
+        null that the voucher has nobody. A null `deliver_at` means no delivery
+        was SCHEDULED and is evidence of nothing else — `send_now` defaults to
+        false, so "sent at issue time" and "never sent at all" both read null
+        there. `delivered_at` is the only field that says whether the recipient
+        has it, and a resend does not move it.
+      - `IssueGiftCertRequest` gains `deliver_at` (date, today or later). Omit it
+        for the previous behaviour. 1.66.0 immediately tightened it; read that
+        entry before sending one.
+      - `GiftCertificate.status` gains **`scheduled`** — a `deliver_at` was
+        chosen and nothing has been delivered yet. It ranks below the four money
+        states, and no row predating `deliver_at` can reach it, so no
+        previously-emitted response changed shape.
+      - **`?status=` on `GET /gift-certs/issued` did NOT gain it.** This is
+        deliberate, not an oversight, and a client cannot tell the two apart
+        without reading the controller — which is why it is written down here and
+        on the parameter. There is no `status` column; each filter value is
+        hand-translated to SQL, and `scheduled` is derived by elimination from
+        the delivery columns once the money states are ruled out, so it has no
+        standalone predicate. Two consequences: round-tripping a `scheduled` you
+        just read is a `422 VALIDATION_FAILED`, and `?status=active` returns
+        those rows — every one of which reads back `status: "scheduled"`. With
+        `deliver_at` and `delivered_at` not filterable either, telling the two
+        states apart means paging `?status=active` and splitting on the `status`
+        each row carries, never on `deliver_at`: a delivered certificate keeps
+        the date the buyer chose, so it is present on both states.
 
     - **1.64.0** — **Fixed.** A non-integer `stepId` on
       `PATCH`/`DELETE /workflows/{id}/steps/{stepId}`, or a non-integer `id` on
@@ -4148,6 +4256,24 @@ paths:
         - $ref: "#/components/parameters/IncludeTrashed"
         - name: status
           in: query
+          description: |
+            **Narrower than `GiftCertificate.status`, deliberately.** The response
+            field also emits `scheduled`; this filter does not accept it, and a
+            client that round-trips what it read is refused with
+            `422 VALIDATION_FAILED`. There is no `status` column — each value
+            here is translated to the equivalent SQL by hand — and `scheduled` is
+            derived by ELIMINATION from the delivery columns after the four money
+            states have been ruled out, so it has no standalone predicate.
+
+            The consequence to design for: `?status=active` returns scheduled
+            rows too, and each reads back with `status: "scheduled"`. That is the
+            only way to reach them, and it is a superset, not a filter —
+            `deliver_at` and `delivered_at` are not filterable either, so
+            separating the two states means paging `?status=active` and splitting
+            on the `status` each ROW carries. Split on the row's `status`, never
+            on `deliver_at` alone: a delivered certificate KEEPS the
+            `deliver_at` the buyer chose, so that date is present on both states
+            and classifies neither.
           schema: { type: string, enum: [active, redeemed, partial, void, expired] }
         - name: recipient_email
           in: query
@@ -4790,11 +4916,16 @@ paths:
         business unit, not a product-option departure, or carrying a pricing
         category, extra, answer, `resource_id` or `branding_id` that does not
         belong to it is refused on the PREVIEW as well as the commit — so an
-        approval card is never parked for a payload the commit would reject.
+        approval card is never parked for a payload the commit would reject. So
+        is a per-group party with no guest in the primary pricing category (see
+        `DEPARTURE_NOT_BOOKABLE` below), which is a rule of ours rather than the
+        engine's and is therefore read from the one definition both halves call.
         Two causes are still commit-only, because they live inside the booking
         engine and a second implementation here would drift from it: the
         departure's cut-off window, and a party size no pricing tier covers.
         Both answer `409 DEPARTURE_NOT_BOOKABLE`, and both release their key.
+        On a FLEET there is a third: each unit needs a primary guest of its own,
+        and the units a party is seated on are decided by the write.
 
         On a `dry_run`, `diff.after` is a **summary of what would be booked**
         rather than a `Booking` shape: there is no booking yet to describe, and
@@ -4946,6 +5077,18 @@ paths:
               party size. The engine's message is passed through because it is
               the only thing that separates them. `retriable: false`, but it
               RELEASES its key: three of those four causes clear on their own.
+
+              One cause is OURS rather than the engine's and reads the same
+              code: on a product priced per GROUP with two or more pricing
+              categories, a party with no guest in the PRIMARY category — the
+              one carrying the group's price, the others carrying headcount at
+              fare 0 — is refused rather than booked at zero. `error.message`
+              names the category to add, and that is the only thing separating
+              this from the four above. It is the one cause refused on the dry
+              run too, because it is a pure function of the product and the
+              submitted mix; on a FLEET, the per-unit half of the same rule
+              (one primary guest per unit the party is seated on) is decided by
+              the write and so is commit-only.
               A departure that is simply full normally answers
               `CAPACITY_UNAVAILABLE` instead — the seat guard runs first — so
               this code means the engine refused for a reason that guard cannot
@@ -9163,19 +9306,32 @@ components:
           type: string
           enum: [active, redeemed, partial, void, expired, scheduled]
           description: |
-            `scheduled` means a buyer-chosen `deliver_at` has not been reached:
-            paid for and spendable from `valid_from`, but not yet in the
-            recipient's inbox. It ranks BELOW the money states — a redeemed
-            cert reads `redeemed` whatever its delivery columns say — and no row
-            predating `deliver_at` can reach it, so no previously-emitted
-            response changes shape.
+            `scheduled` means a buyer chose a `deliver_at` and the recipient's
+            copy has not gone out yet: paid for and spendable from `valid_from`,
+            but not yet in their inbox. It is derived from
+            `deliver_at IS NOT NULL AND delivered_at IS NULL` — the DATE ARRIVING
+            does not clear it, a successful SEND does, so a row still reading
+            `scheduled` after its own `deliver_at` means the daily sweep has not
+            reached it or the send failed. It ranks BELOW the money states — a
+            redeemed cert reads `redeemed` whatever its delivery columns say —
+            and no row predating `deliver_at` can reach it, so no
+            previously-emitted response changes shape.
+
+            **`?status=` on `GET /gift-certs/issued` does not accept it**, and
+            `?status=active` is the superset that contains these rows. See that
+            parameter.
         deliver_at:
           type: [string, "null"]
           format: date-time
           description: |
             When the buyer asked for the recipient's copy to be sent. Null means
-            it was sent immediately, NOT that it is undelivered — read
-            `delivered_at` for that.
+            NO DELIVERY WAS SCHEDULED — which covers both "sent at issue time"
+            and "never sent at all", since `send_now` defaults to false and a
+            certificate issued without it is emailed to nobody and reads null
+            here exactly like one sent straight away. So this field is not
+            evidence either way. **`delivered_at` is what separates them** — the
+            send stamps it — and it is the only field that says whether the
+            recipient has the voucher.
         delivered_at:
           type: [string, "null"]
           format: date-time

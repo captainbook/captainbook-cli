@@ -4638,8 +4638,13 @@ type GiftCertificate struct {
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 
 	// DeliverAt When the buyer asked for the recipient's copy to be sent. Null means
-	// it was sent immediately, NOT that it is undelivered — read
-	// `delivered_at` for that.
+	// NO DELIVERY WAS SCHEDULED — which covers both "sent at issue time"
+	// and "never sent at all", since `send_now` defaults to false and a
+	// certificate issued without it is emailed to nobody and reads null
+	// here exactly like one sent straight away. So this field is not
+	// evidence either way. **`delivered_at` is what separates them** — the
+	// send stamps it — and it is the only field that says whether the
+	// recipient has the voucher.
 	DeliverAt *time.Time `json:"deliver_at,omitempty"`
 
 	// DeliveredAt First delivery to the recipient. Resends do not change it.
@@ -4661,12 +4666,20 @@ type GiftCertificate struct {
 	RecipientName   *string `json:"recipient_name,omitempty"`
 	RemainingAmount *Money  `json:"remaining_amount,omitempty"`
 
-	// Status `scheduled` means a buyer-chosen `deliver_at` has not been reached:
-	// paid for and spendable from `valid_from`, but not yet in the
-	// recipient's inbox. It ranks BELOW the money states — a redeemed
-	// cert reads `redeemed` whatever its delivery columns say — and no row
-	// predating `deliver_at` can reach it, so no previously-emitted
-	// response changes shape.
+	// Status `scheduled` means a buyer chose a `deliver_at` and the recipient's
+	// copy has not gone out yet: paid for and spendable from `valid_from`,
+	// but not yet in their inbox. It is derived from
+	// `deliver_at IS NOT NULL AND delivered_at IS NULL` — the DATE ARRIVING
+	// does not clear it, a successful SEND does, so a row still reading
+	// `scheduled` after its own `deliver_at` means the daily sweep has not
+	// reached it or the send failed. It ranks BELOW the money states — a
+	// redeemed cert reads `redeemed` whatever its delivery columns say —
+	// and no row predating `deliver_at` can reach it, so no
+	// previously-emitted response changes shape.
+	//
+	// **`?status=` on `GET /gift-certs/issued` does not accept it**, and
+	// `?status=active` is the superset that contains these rows. See that
+	// parameter.
 	Status    *GiftCertificateStatus `json:"status,omitempty"`
 	ValidFrom *time.Time             `json:"valid_from,omitempty"`
 
@@ -4675,12 +4688,20 @@ type GiftCertificate struct {
 	VoidReason *string `json:"void_reason,omitempty"`
 }
 
-// GiftCertificateStatus `scheduled` means a buyer-chosen `deliver_at` has not been reached:
-// paid for and spendable from `valid_from`, but not yet in the
-// recipient's inbox. It ranks BELOW the money states — a redeemed
-// cert reads `redeemed` whatever its delivery columns say — and no row
-// predating `deliver_at` can reach it, so no previously-emitted
-// response changes shape.
+// GiftCertificateStatus `scheduled` means a buyer chose a `deliver_at` and the recipient's
+// copy has not gone out yet: paid for and spendable from `valid_from`,
+// but not yet in their inbox. It is derived from
+// `deliver_at IS NOT NULL AND delivered_at IS NULL` — the DATE ARRIVING
+// does not clear it, a successful SEND does, so a row still reading
+// `scheduled` after its own `deliver_at` means the daily sweep has not
+// reached it or the send failed. It ranks BELOW the money states — a
+// redeemed cert reads `redeemed` whatever its delivery columns say —
+// and no row predating `deliver_at` can reach it, so no
+// previously-emitted response changes shape.
+//
+// **`?status=` on `GET /gift-certs/issued` does not accept it**, and
+// `?status=active` is the superset that contains these rows. See that
+// parameter.
 type GiftCertificateStatus string
 
 // GiftCertificatePage defines model for GiftCertificatePage.
@@ -8207,7 +8228,25 @@ type ListIssuedGiftCertsParams struct {
 	// (products, product options, pricing tiers, extras, questions).
 	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
 	// anything else is a 422 rather than being read as false.
-	IncludeTrashed *IncludeTrashed                  `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
+
+	// Status **Narrower than `GiftCertificate.status`, deliberately.** The response
+	// field also emits `scheduled`; this filter does not accept it, and a
+	// client that round-trips what it read is refused with
+	// `422 VALIDATION_FAILED`. There is no `status` column — each value
+	// here is translated to the equivalent SQL by hand — and `scheduled` is
+	// derived by ELIMINATION from the delivery columns after the four money
+	// states have been ruled out, so it has no standalone predicate.
+	//
+	// The consequence to design for: `?status=active` returns scheduled
+	// rows too, and each reads back with `status: "scheduled"`. That is the
+	// only way to reach them, and it is a superset, not a filter —
+	// `deliver_at` and `delivered_at` are not filterable either, so
+	// separating the two states means paging `?status=active` and splitting
+	// on the `status` each ROW carries. Split on the row's `status`, never
+	// on `deliver_at` alone: a delivered certificate KEEPS the
+	// `deliver_at` the buyer chose, so that date is present on both states
+	// and classifies neither.
 	Status         *ListIssuedGiftCertsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
 	RecipientEmail *openapi_types.Email             `form:"recipient_email,omitempty" json:"recipient_email,omitempty"`
 	Code           *string                          `form:"code,omitempty" json:"code,omitempty"`
