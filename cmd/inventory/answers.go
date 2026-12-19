@@ -140,12 +140,20 @@ func answersDefs() []CommandDef {
 			Long: "Same permissions and scoping as `answers list`. An answer outside the " +
 				"caller's business unit or assigned trips reads as 404, not 403, so the " +
 				"id space is not enumerable.",
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include answers to retired questions"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.GetAnswerWithResponse(ctx, id)
+				p := &gen.GetAnswerParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.GetAnswerWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}

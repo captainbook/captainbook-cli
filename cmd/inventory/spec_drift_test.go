@@ -841,8 +841,9 @@ func TestSpecDrift_FlagDescriptionEnumsMatchSpec(t *testing.T) {
 
 	// Fail closed, with a floor rather than just non-zero: a traversal that
 	// quietly stopped resolving most flags would still clear a `> 0` check.
-	// 38 was the count when this floor was written; raise it, never lower it.
-	const floor = 38
+	// 48 is the count at cli-v1 1.74.0, which added `availabilities delete
+	// --airbnb-reason`; raise it, never lower it.
+	const floor = 48
 	if compared < floor {
 		t.Fatalf("compared only %d flag description enum runs, want at least %d — "+
 			"the walker lost coverage rather than the descriptions getting cleaner", compared, floor)

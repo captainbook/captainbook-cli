@@ -346,7 +346,13 @@ func workflowsDefs() []CommandDef {
 			Long: "Runs WorkflowActivationValidator over the full step tree. On failure, " +
 				"returns 422 WORKFLOW_NOT_ACTIVATABLE with one entry per check in " +
 				"error.details.errors[] (NO_TRIGGER, NO_STEPS, ORPHAN_PARENT_REF, " +
-				"INVALID_STEP_CONFIG, INVALID_STEP_TYPE, CREDIT_LIMIT_EXCEEDED). " +
+				"INVALID_STEP_CONFIG, INVALID_STEP_TYPE, CREDIT_LIMIT_EXCEEDED, " +
+				"NODE_UNAVAILABLE, NODE_NOT_PERMITTED, INVALID_STEP_PLACEMENT). " +
+				"The last three arrived in spec 1.74.0 and are about the ACCOUNT and " +
+				"the CALLER, not the config: a gated node this account does not have, " +
+				"a node needing a permission this user lacks, and a step that does not " +
+				"fit among the workflow's others. A tree that activated before can " +
+				"stop activating without being edited. " +
 				"Idempotent on an already-ACTIVE workflow.",
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)

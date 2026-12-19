@@ -60,12 +60,20 @@ func productOptionsDefs() []CommandDef {
 			Use: "product-options get <id>", Short: "Show one product option", Kind: KindRead,
 			Verb: "GET", Path: "/product-options/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowProductOptionWithResponse(ctx, id)
+				p := &gen.ShowProductOptionParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowProductOptionWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}
@@ -157,6 +165,14 @@ func productOptionsDefs() []CommandDef {
 			// on the delete params shape, so treat as NotSupported.
 			DryRunMode:     DryRunNotSupported,
 			PositionalArgs: []string{"id"},
+			Long: "Soft-deletes the product option. Cascades to its virtual product option and " +
+				"discount; its pricing tiers and availabilities are NOT cascaded and are cleaned " +
+				"up separately." +
+				"\n\nAIRBNB. Refused 422 AIRBNB_CANCELLATION_REQUIRED while any of its departures still to come holds an " +
+				"Airbnb booking (a pending Airbnb hold counts). This endpoint never calls " +
+				"Airbnb: clear each of those departures first with `availabilities delete " +
+				"<id> --airbnb-reason <reason> --airbnb-message <text>`, one at a time. The " +
+				"refusal names the guests and changes nothing.",
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Inventory CLI API
-  version: 1.68.0
+  version: 1.74.0
   description: |
     Internal HTTP JSON API serving the CaptainBook inventory CLI client
     (which lives in a separate repository). Primary consumer is Claude Code
@@ -165,6 +165,143 @@ info:
     known consumer; breaking changes ship here without a major bump and are
     marked **Breaking** below. The URL major (`/api/v1/cli`) is a separate axis
     and does not move.
+
+    - **1.74.0** — **New (Airbnb channel, #7466).**
+      What a client may do to Airbnb bookings. Airbnb cancels whole departures
+      only, never one reservation, and only the guest can ask Airbnb for a
+      change, so:
+
+      - `POST /bookings/{id}/cancel`, `/comp` and `/reschedule` refuse an
+        Airbnb booking with 409 `AIRBNB_BOOKING_LOCKED`;
+        `error.details.airbnb_url` opens the reservation in the Airbnb host
+        portal.
+      - `POST /bookings/{id}/refund` refuses an Airbnb booking with the same
+        409 `AIRBNB_BOOKING_LOCKED`: Airbnb holds the guest's payment, so a
+        refund recorded here would refund nobody. Refund it on Airbnb, or
+        offer a partial refund from the guest's Airbnb conversation.
+      - `DELETE /availabilities/{id}` on a departure holding Airbnb bookings
+        takes two new body fields, `airbnb_reason` (Airbnb's six reasons) and
+        `airbnb_message` (sent to every guest). Without them: 422
+        `AIRBNB_CANCELLATION_REQUIRED` naming the guests. With them the
+        departure is cancelled on Airbnb FIRST, then its Airbnb bookings in
+        CaptainBook, then the row is deleted; if Airbnb refuses, 409
+        `AIRBNB_CANCELLATION_FAILED` and nothing changed; if CaptainBook fails
+        after Airbnb succeeded, or Airbnb cancels only part of a departure sold
+        through several Airbnb accounts, 409 `AIRBNB_CANCELLATION_INCOMPLETE`,
+        which the same call finishes. Both release their `Idempotency-Key` when
+        retriable, so that retry may reuse the key. A confirmed Airbnb booking no longer answers
+        `AVAILABILITY_HAS_CONFIRMED_BOOKING` here; other channels' still do.
+      - `POST /availabilities/bulk-delete`, `DELETE /product-options/{id}` and
+        `DELETE /products/{id}` refuse with 422 `AIRBNB_CANCELLATION_REQUIRED`
+        while a departure they would remove (still to come, for the last two)
+        holds an Airbnb booking. A pending Airbnb hold counts.
+      - `POST /workflows/{id}/activate` documents three more
+        `error.details.errors[].code` values it can return:
+        `NODE_UNAVAILABLE`, `NODE_NOT_PERMITTED` and `INVALID_STEP_PLACEMENT`.
+      - **Added.** A product's itinerary is readable and writable through its
+        locations. A location attached to a product whose `duration_minutes`
+        is set is a STEP of the experience (Airbnb sells each step as an
+        agenda item). `Location` gains `description`, `attach_to`,
+        `attach_to_id`, `duration_minutes`, `itinerary_position` and
+        `step_photo` (`{id, url, thumbnail_url}`, the same URLs
+        `GET /products/{id}/media` gives, or null). `GET /locations` takes
+        `product_id` to read one product's locations. `POST /locations` and
+        `PATCH /locations/{id}` take `description`, `duration_minutes`
+        (1..1440, null takes the location out of the itinerary),
+        `step_photo_id` (one of the product's own media, else 422) and
+        `itinerary_position` (moves a VISITED or SECONDARY location within
+        the visited group, the same reorder the product screen does; 422
+        outside that range, or for PRIMARY, START and END, which keep their
+        place). `description` and the three itinerary fields are a 422 on a
+        location that is not attached to a product.
+      - **Breaking.** `POST /locations`, `PATCH /locations/{id}` and
+        `DELETE /locations/{id}` now run the web UI's location permissions:
+        `create_location`, `update_location` and `delete_location`, and a
+        move in the itinerary (`itinerary_position`) needs `update_location`
+        on every location of the product, as dragging on the product screen
+        does. A token whose user lacks one gets 403 `FORBIDDEN`, on a dry run
+        too, where it used to succeed on the `cli:write` ability alone.
+
+    - **1.73.0** — **Changed.** `POST`, `PATCH`, `DELETE` and
+      `POST /{id}/restore` on `/pricing-tiers` now announce the price change
+      they make: the channels are pushed, the channel-policy overlays for the
+      product's future departures are invalidated, and the catalogue reads are
+      refreshed. They used to dispatch nothing at all, so a price an agent
+      changed here reached the widget and left every channel on the old number
+      indefinitely, while the same edit made in the web UI pushed everywhere.
+
+      `PATCH` additionally carries the new price to the departures already on
+      the calendar: a future availability still holding a per-slot override
+      equal to the price being replaced is released and follows the catalogue
+      again. One holding a DIFFERENT override keeps it. So a price change
+      reaches every departure that was following the catalogue, which is not
+      the same as every departure; the rest are still changed through
+      `PATCH /availabilities/{id}` or `POST /availabilities/bulk-update` with
+      `setting=pricing`.
+    - **1.72.0** — Documentation only; no endpoint, payload or status changed.
+      Declares `include_trashed` on the **twelve single-object reads that
+      already honour it** and documented no such parameter: `GET /products/{id}`,
+      `/product-options/{id}`, `/availabilities/{id}`, `/pricing-categories/{id}`,
+      `/discounts/{id}`, `/gift-certs/issued/{id}`, `/customers/{id}`,
+      `/bookings/{id}`, `/transactions/{id}`, `/answers/{id}`, `/questions/{id}`
+      and `/resources/{id}`. Each `show()` reads the flag and lifts the
+      `SoftDeletes` scope with it; four by-id reads already declared it
+      (`/pricing-tiers/{id}`, `/extras/{id}`, `/partners/{id}`,
+      `/workflows/{id}`), so this was an inconsistency inside one surface
+      rather than a lists-only rule.
+
+      Nothing is refused that was not refused before: none of the twelve
+      validates its query, so an undeclared key was dropped rather than 422'd.
+      What was broken is **discoverability** — the CLI client vendors this file
+      and exposes one flag per documented parameter, so `--include-trashed` did
+      not exist on any of the twelve, and an agent reading the spec to decide
+      what to send concluded the flag was a list-only filter.
+
+      The sharpest case is a sequence this file documents end to end and then
+      could not complete: `POST /gift-certs/issued/{id}/void` soft-deletes the
+      certificate, so `GET /gift-certs/issued/{id}` on that same id answers
+      `404` — one call after the client voided it itself. Both operations now
+      say so, and `include_trashed=true` is the documented remedy. Reported as
+      #9515, the mirror of #9490 above: there a documented parameter was
+      described as inert, here a working one was not documented at all.
+
+      1.71.0 fixed the mirror; with this one declared and honoured are the
+      same set in both directions, and one architecture test pins each
+      direction.
+
+      The parameter's own description also stops promising a `422` everywhere.
+      It accepts `true false 1 0 yes no on off` and refused anything else — but
+      that refusal is `QueryFilters::validate()`, which the fourteen
+      single-object reads outside `/pricing-tiers/{id}` and `/partners/{id}`
+      never call, so `?include_trashed=maybe` is read as `false` there and the
+      soft-deleted row asked for answers `404`. Declaring the parameter on the
+      twelve is what made that promise readable off them, so the description
+      now states both behaviours and names the tell: an operation that
+      documents a `422` validates, one that does not reads an unrecognised
+      value as false. No runtime behaviour changed — whether those reads SHOULD
+      validate is #9515's open question, still open. Raised by review on
+      #9517.
+
+    - **1.71.0** — Documentation only; no endpoint, payload or status changed.
+      Rewrites the `include_trashed` parameter description, which named five
+      resources (products, product options, pricing tiers, extras, questions)
+      while the parameter is declared on nineteen operations. For the other
+      fourteen the description told a client the parameter it had just been
+      handed did nothing, and the list it got back by believing that looked
+      complete — nothing in a response says rows were scoped out.
+
+      `GET /gift-certs/issued` is where it bit: voiding a certificate
+      soft-deletes it, so this flag — or `?status=void`, which lifts the scope
+      on its own — is the only way to see a voided one, and a count taken
+      without either silently excludes every voided instrument. The description
+      no longer carries a list of the resources it applies to; it states the
+      rule — the parameter applies wherever it is declared — and names the old
+      list only so a client holding 1.70.0 or earlier can recognise and discard
+      it. An architecture test now checks every declaring operation's controller
+      reads the key and reaches `withTrashed()`. Reported as #9490.
+
+      1.69.0 and 1.70.0 are claimed by an open branch, hence the gap — see the
+      note above.
 
     - **1.68.0** — **Fixed on the DRY RUN of `POST /bookings`.** A per-group
       party with nobody in the pricing category that carries the group's price
@@ -2513,6 +2650,7 @@ paths:
       tags: [Products]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Product
@@ -2538,6 +2676,9 @@ paths:
         in turn cascades to its `virtualProductOption` and `discount`.
         PricingTiers and Availabilities are NOT cascaded by Product deletion —
         they remain readable and can be cleaned up separately.
+
+        Refused with 422 `AIRBNB_CANCELLATION_REQUIRED` while any of its
+        departures still to come holds an Airbnb booking.
       tags: [Products]
       parameters:
         - $ref: "#/components/parameters/IdPath"
@@ -2548,6 +2689,18 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/IdempotencyConflictOrProductBeingDuplicated" }
+        "422":
+          description: |
+            Ordinary validation failure, or `AIRBNB_CANCELLATION_REQUIRED` —
+            departures still to come hold Airbnb bookings, which are cancelled
+            on Airbnb first, one departure at a time: delete each with
+            `DELETE /availabilities/{id}` and `airbnb_reason` +
+            `airbnb_message`, then retry. `error.details.airbnb_guests` names
+            the guests. Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
     patch:
       operationId: updateProduct
       summary: Update a product
@@ -2758,6 +2911,7 @@ paths:
       tags: [ProductOptions]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Product option
@@ -2777,6 +2931,9 @@ paths:
       summary: Delete a product option
       description: |
         Soft-deletes the ProductOption (sets `deleted_at`). The row remains in the database; list endpoints exclude it by default. Restore via `POST /product-options/{id}/restore`. Cascades to `virtualProductOption` and `discount` via `CascadeSoftDeletes` (per `ProductOption::$cascadeDeletes`). PricingTiers and Availabilities owned by this option are NOT cascaded — handle them separately.
+
+        Refused with 422 `AIRBNB_CANCELLATION_REQUIRED` while any of its
+        departures still to come holds an Airbnb booking.
       tags: [ProductOptions]
       parameters:
         - $ref: "#/components/parameters/IdPath"
@@ -2787,6 +2944,18 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/IdempotencyConflictOrProductBeingDuplicated" }
+        "422":
+          description: |
+            Ordinary validation failure, or `AIRBNB_CANCELLATION_REQUIRED` —
+            departures still to come hold Airbnb bookings, which are cancelled
+            on Airbnb first, one departure at a time: delete each with
+            `DELETE /availabilities/{id}` and `airbnb_reason` +
+            `airbnb_message`, then retry. `error.details.airbnb_guests` names
+            the guests. Nothing changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
     patch:
       operationId: updateProductOption
       summary: Update a product option
@@ -2970,6 +3139,7 @@ paths:
       tags: [Availabilities]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
         - name: include_pricing
           in: query
           schema: { type: boolean, default: false }
@@ -3120,10 +3290,48 @@ paths:
         `would_apply: true` and the row in `diff.before`; no row is deleted and
         no retraction is queued. The 409 confirmed-booking precheck still runs
         in dry-run.
+
+        **Airbnb bookings.** A departure holding Airbnb bookings (confirmed, or
+        a pending Airbnb hold) is deleted only by cancelling them on Airbnb
+        FIRST, and Airbnb requires its own reason and a message it sends to
+        every guest: send `airbnb_reason` and `airbnb_message`. Airbnb then
+        cancels EVERY reservation on the departure (it cannot cancel one) and
+        may charge the host under its host cancellation policy; cancelled
+        Airbnb reservations cannot be restored. Only once Airbnb has confirmed
+        are the Airbnb bookings cancelled in CaptainBook (no refund through any
+        payment provider: Airbnb refunds its guests) and the row deleted. If
+        Airbnb refuses, nothing changes in CaptainBook. Confirmed bookings from
+        any other channel still refuse the delete with
+        `AVAILABILITY_HAS_CONFIRMED_BOOKING`; they are not cancelled here. The
+        dry run lists the Airbnb guests under `data.airbnb_guests` and calls
+        nothing.
       tags: [Availabilities]
       parameters:
         - $ref: "#/components/parameters/IdPath"
         - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                airbnb_reason:
+                  type: string
+                  enum: [EMERGENCY, GUEST_ALTER, GUEST_REQUIREMENTS, BAD_GUEST, WEATHER, OTHER]
+                  description: |
+                    Airbnb's cancellation reason. Required with
+                    `airbnb_message` when the departure holds Airbnb bookings;
+                    ignored otherwise.
+                airbnb_message:
+                  type: string
+                  maxLength: 1000
+                  description: |
+                    Message Airbnb sends to every guest of the departure.
+                    Required with `airbnb_reason` when the departure holds
+                    Airbnb bookings; ignored otherwise.
+                dry_run:
+                  type: boolean
       responses:
         "204":
           description: Deleted
@@ -3136,15 +3344,49 @@ paths:
                   - $ref: "#/components/schemas/Envelope"
                   - type: object
                     properties:
-                      data: { $ref: "#/components/schemas/MutationResult" }
+                      data:
+                        allOf:
+                          - $ref: "#/components/schemas/MutationResult"
+                          - type: object
+                            properties:
+                              airbnb_guests:
+                                type: array
+                                description: Present only when the departure holds Airbnb bookings.
+                                items: { $ref: "#/components/schemas/AirbnbGuest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: |
-            Idempotency conflict, OR
-            `AVAILABILITY_HAS_CONFIRMED_BOOKING` — the availability has at
-            least one confirmed Booking attached. `error.details.availability_id`
-            echoes the path id.
+            Idempotency conflict, OR one of these domain refusals:
+            - `AVAILABILITY_HAS_CONFIRMED_BOOKING` — the availability has at
+              least one confirmed non-Airbnb Booking attached.
+              `error.details.availability_id` echoes the path id.
+            - `AIRBNB_CANCELLATION_FAILED` — Airbnb did not cancel the
+              departure (it refused, failed, or another cancellation of the same
+              departure or experience is running). NOTHING changed in
+              CaptainBook; `message` carries Airbnb's own reason and
+              `retriable` says whether the same call may succeed later.
+            - `AIRBNB_CANCELLATION_INCOMPLETE` (retriable) — Airbnb cancelled
+              the departure, then finishing in CaptainBook failed; or the
+              departure holds bookings from several Airbnb accounts and Airbnb
+              cancelled only some of them (its message names Airbnb's reason):
+              the bookings Airbnb cancelled are cancelled in CaptainBook, the
+              others and the row are untouched. Retry the same call: it skips
+              what Airbnb already cancelled and finishes the rest.
+
+            Match on `error.code`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: |
+            Ordinary validation failure (an unknown `airbnb_reason`), or
+            `AIRBNB_CANCELLATION_REQUIRED` — the departure holds Airbnb bookings
+            and `airbnb_reason` or `airbnb_message` is missing.
+            `error.details.airbnb_guests` names every Airbnb guest
+            (`AirbnbGuest`) and `error.details.airbnb_reasons` lists the
+            accepted reasons. Nothing changed.
           content:
             application/json:
               schema:
@@ -3596,7 +3838,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
-        "422": { $ref: "#/components/responses/ValidationError" }
+        "422":
+          description: |
+            Ordinary validation failure (see
+            `#/components/responses/ValidationError`), or
+            `AIRBNB_CANCELLATION_REQUIRED` — at least one matched departure
+            holds Airbnb bookings (a pending Airbnb hold included). Airbnb
+            bookings are cancelled on Airbnb first, which this endpoint never
+            does in bulk: delete those departures one at a time with
+            `DELETE /availabilities/{id}` and `airbnb_reason` +
+            `airbnb_message`, or send the list again without them.
+            `error.details.airbnb_guests` names the guests and their
+            `availability_id`. No rows are deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /pricing-categories:
     get:
@@ -3679,6 +3936,7 @@ paths:
       tags: [PricingCategories]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Pricing category
@@ -3913,6 +4171,17 @@ paths:
     patch:
       operationId: updatePricingTier
       summary: Update a pricing tier
+      description: |
+        Changes the catalogue price (or the band) for a product/category combination.
+
+        A new `amount` reaches the departures ALREADY on the calendar, not just future ones: any
+        future availability still carrying a per-slot override equal to the price this call is
+        replacing is released, so it follows the catalogue again, and the channels are told. A
+        departure carrying a DIFFERENT override keeps it -- change those through
+        `PATCH /availabilities/{id}` or `POST /availabilities/bulk-update` with `setting=pricing`.
+
+        So a price change reaches every departure that was following the catalogue, which is not
+        the same as every departure.
       tags: [PricingTiers]
       parameters:
         - $ref: "#/components/parameters/IdPath"
@@ -4022,6 +4291,7 @@ paths:
       tags: [Discounts]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Discount
@@ -4331,9 +4601,15 @@ paths:
     get:
       operationId: showIssuedGiftCert
       summary: Show an issued gift certificate
+      description: |
+        **Voiding soft-deletes the certificate**, so this answers `404` for a
+        voided one unless `include_trashed=true` is passed — including on the
+        call straight after `POST /gift-certs/issued/{id}/void` returned `200`
+        for the same id.
       tags: [GiftCertificates]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Issued gift cert
@@ -4357,6 +4633,10 @@ paths:
         paid for, which puts it with the booking mutations rather than with the
         rest of gift-cert editing. External side effects: mailer (when
         `notify_recipient: true`).
+
+        It SOFT-DELETES the certificate, so reading the same id back needs
+        `GET /gift-certs/issued/{id}?include_trashed=true`; without the flag
+        that read is a `404` for a certificate this call just voided.
       tags: [GiftCertificates]
       parameters:
         - $ref: "#/components/parameters/IdPath"
@@ -4686,6 +4966,7 @@ paths:
       tags: [Customers]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Customer
@@ -5190,6 +5471,7 @@ paths:
       tags: [Bookings]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Booking
@@ -5421,6 +5703,9 @@ paths:
             `#/components/responses/IdempotencyConflict`), or:
 
             - `BOOKING_ALREADY_CANCELLED` — a cancelled booking cannot be moved.
+            - `AIRBNB_BOOKING_LOCKED` — an Airbnb booking is never moved from
+              CaptainBook: only the guest can request a change on Airbnb.
+              `error.details.airbnb_url` opens it in the Airbnb host portal.
             - `DESTINATION_ALREADY_STARTED` — the destination departure has
               already begun. One case this does NOT cover: a departure whose
               timezone cannot be resolved from its columns passes the guard and
@@ -5692,6 +5977,11 @@ paths:
               `policy_applied: full`. Do not read a 200 there as money moved —
               read `refund_amount`.
             - `BOOKING_ALREADY_CANCELLED` — the booking is already cancelled.
+            - `AIRBNB_BOOKING_LOCKED` — an Airbnb booking cannot be cancelled on
+              its own: Airbnb cancels whole departures only. Cancel it in the
+              Airbnb host portal (`error.details.airbnb_url`), or cancel its
+              whole departure with `DELETE /availabilities/{id}` and the
+              `airbnb_reason` + `airbnb_message` fields.
             - `REFUND_AMOUNT_EXCEEDS_CHARGE` — `refund_amount` is more than the
               remaining refundable balance on the target charge.
 
@@ -5751,6 +6041,10 @@ paths:
             `IDEMPOTENCY_CONFLICT`, `IDEMPOTENCY_IN_PROGRESS` (retriable) and
             `IDEMPOTENCY_UNKNOWN` (reconcile by hand) — or one of these domain
             refusals:
+            - `AIRBNB_BOOKING_LOCKED` — an Airbnb booking: Airbnb holds the
+              guest's payment, so it is refunded on Airbnb, never through this
+              endpoint. `error.details.airbnb_url` opens the reservation in the
+              Airbnb host portal. Checked before any dry run.
             - `REFUND_REQUIRES_STRIPE_CHARGE` — the selected transaction is not a
               Stripe charge and the booking does carry a non-Stripe payment. The
               CLI refund flow handles Stripe charges only; settle a cash or
@@ -5812,7 +6106,21 @@ paths:
                       data: { $ref: "#/components/schemas/MutationResult" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/IdempotencyConflict" }
+        "409":
+          description: |
+            An idempotency conflict (see
+            `#/components/responses/IdempotencyConflict`), or one of these
+            domain refusals:
+            - `BOOKING_ALREADY_CANCELLED` — the booking is already cancelled.
+            - `AIRBNB_BOOKING_LOCKED` — a comp cancels the booking, and an
+              Airbnb booking cannot be cancelled on its own (see
+              `POST /bookings/{id}/cancel`).
+
+            Match on `error.code`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /bookings/{id}/notifications/resend-confirmation:
     post:
@@ -5900,6 +6208,7 @@ paths:
       tags: [Transactions]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Transaction
@@ -5993,6 +6302,7 @@ paths:
       tags: [Bookings]
       parameters:
         - { in: path, name: id, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: OK
@@ -6300,6 +6610,7 @@ paths:
       tags: [Questions]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Question
@@ -6581,6 +6892,7 @@ paths:
       tags: [Resources]
       parameters:
         - $ref: "#/components/parameters/IdPath"
+        - $ref: "#/components/parameters/IncludeTrashed"
       responses:
         "200":
           description: Resource
@@ -6798,6 +7110,12 @@ paths:
         - name: type
           in: query
           schema: { type: string, enum: [PRIMARY, START, END, VISITED, SECONDARY] }
+        - name: product_id
+          in: query
+          description: |
+            Only the locations attached to this product: its itinerary, read in
+            `itinerary_position` order, is the ones with a `duration_minutes`.
+          schema: { $ref: "#/components/schemas/PositiveIntegerId" }
       responses:
         "200":
           description: Page of locations
@@ -6836,6 +7154,7 @@ paths:
                             properties:
                               location: { $ref: "#/components/schemas/Location" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "409": { $ref: "#/components/responses/IdempotencyConflict" }
 
@@ -6884,7 +7203,9 @@ paths:
                     properties:
                       data: { $ref: "#/components/schemas/MutationResult" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
     delete:
       operationId: deleteLocation
@@ -6899,6 +7220,7 @@ paths:
         "204":
           description: Deleted
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: "`RESOURCE_IN_USE` — the location is still referenced; detach the references first."
@@ -7679,12 +8001,24 @@ paths:
         4. Every step's config validates against the action's `rules()`
            schema (the contract added in Lane A).
         5. Sum of step `creditsCost()` ≤ `max_credits_per_run` (when set).
+        6. Every step whose node is gated is available to the account and,
+           when it names a permission, permitted to the caller.
+        7. Every step whose node validates its place among the workflow's
+           other steps passes that check.
 
         On failure, returns 422 WORKFLOW_NOT_ACTIVATABLE with
         `error.details.errors[]` carrying one entry per check. Each entry
         has `code` (NO_TRIGGER, NO_STEPS, ORPHAN_PARENT_REF,
-        INVALID_STEP_CONFIG, INVALID_STEP_TYPE, CREDIT_LIMIT_EXCEEDED) and
+        INVALID_STEP_CONFIG, INVALID_STEP_TYPE, CREDIT_LIMIT_EXCEEDED,
+        NODE_UNAVAILABLE, NODE_NOT_PERMITTED, INVALID_STEP_PLACEMENT) and
         a human-readable `message`; step-level errors include `step_id`.
+
+        - `NODE_UNAVAILABLE`: the step's node is not available on this account
+          (a gated node the account does not have).
+        - `NODE_NOT_PERMITTED`: the step's node needs a permission the caller
+          does not hold.
+        - `INVALID_STEP_PLACEMENT`: the step does not fit among the
+          workflow's other steps; `message` says why.
 
         On success, flips status to ACTIVE. Idempotent: activate on an
         already-ACTIVE workflow returns the row unchanged.
@@ -8233,6 +8567,11 @@ components:
           departure, a slot that filled or is closed, a guide already assigned
           — so persisting one made a card approved during a busy minute
           un-approvable even after the cause cleared.
+        - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+          and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+          `true`. The first may follow a partial cancellation, but the same
+          call resumes it (it skips the guests Airbnb already cancelled); the
+          second changed nothing.
 
         Every other `409` describes something that will answer the same way
         forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8252,11 +8591,57 @@ components:
       name: include_trashed
       in: query
       description: |
-        Include soft-deleted rows in the response (default false).
-        Only applies to resources that use Laravel's `SoftDeletes` trait
-        (products, product options, pricing tiers, extras, questions).
-        Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-        anything else is a 422 rather than being read as false.
+        Include soft-deleted rows in the response (default false). It applies
+        wherever it is declared, and a soft-delete is not always an operator
+        pressing delete — voiding a gift certificate is one. Accepts
+        `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+        anything else is a 422, never a silent false.
+
+        **A single-object read usually does NOT refuse it**, and the operation
+        says which kind it is. One documenting a `422` validates its whole
+        query vocabulary and refuses `?include_trashed=maybe` by name; one
+        documenting none validates nothing and reads that value as `false`, so
+        the soft-deleted row it was sent for comes back `404` with nothing
+        saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+        `GET /partners/{id}` document the `422`. An architecture test pins that
+        tell in both directions, so "no 422 here" cannot quietly stop meaning
+        "read as false here".
+
+        A copy of this file at 1.70.0 or earlier says instead that the
+        parameter "only applies to" five resources — products, product options,
+        pricing tiers, extras, questions. That was wrong on fourteen of the
+        nineteen operations declaring it, so prefer this copy and ignore that
+        sentence wherever you still hold it (#9490). An architecture test now
+        checks that every declaring operation's controller reads the key and
+        reaches `withTrashed()`, so the rule above cannot drift back into a
+        list. A second one checks the converse — that every controller reading
+        the key documents it — so declared and honoured are the same set in
+        both directions. A copy at 1.71.0 or earlier is short of the parameter
+        on twelve single-object reads that honour it; 1.72.0 added them
+        (#9515).
+
+        **Do not infer applicability from the model.**
+        `GET /gift-certs/available` and `GET /segments` refuse this key with
+        `422 VALIDATION_FAILED`, naming the filters they do take, even though
+        `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+        operation.
+
+        Two places where the deletion is a domain action rather than a delete,
+        which is what makes this flag load-bearing rather than diagnostic:
+
+        - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+          sits outside the default scope. `GET /gift-certs/issued` reaches one
+          only with this flag — or with `?status=void`, which lifts the scope on
+          its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+          contradicts the global scope and would otherwise answer an empty page.
+          A total taken with neither silently omits every voided instrument.
+        - `Question` cascade-soft-deletes its answers, so retiring a custom
+          question hides every historical answer to it. On `GET /bookings/{id}`
+          the flag reaches the answers relation, not just the booking row.
+
+        What it never does is move a number. A booking's purchased extras are
+        read `withTrashed` unconditionally, because retiring an add-on does not
+        unsell it and `total_amount` must not depend on a query parameter.
       schema:
         type: boolean
         default: false
@@ -8508,6 +8893,11 @@ components:
             AVAILABILITY_HAS_ACTIVE_BOOKING, AVAILABILITY_HAS_CONFIRMED_BOOKING,
             RESOURCE_IN_USE.
 
+            Airbnb bookings:
+            AIRBNB_BOOKING_LOCKED, AIRBNB_CANCELLATION_REQUIRED (422),
+            AIRBNB_CANCELLATION_FAILED (retriable when Airbnb's failure is),
+            AIRBNB_CANCELLATION_INCOMPLETE (retriable).
+
             Plan entitlement:
             PLAN_LIMIT_REACHED (403). Distinct from FORBIDDEN on purpose: that
             one means this token or role may not do it, this one means the
@@ -8531,6 +8921,21 @@ components:
           type: object
           description: Per-field validation errors or domain-specific context
           additionalProperties: true
+
+    AirbnbGuest:
+      type: object
+      description: One Airbnb booking on a departure, as an Airbnb refusal or dry run names it.
+      properties:
+        booking_id: { type: string }
+        availability_id: { type: string }
+        name: { type: string, description: The guest's name as Airbnb gave it }
+        guests: { type: integer, description: Party size }
+        confirmation_code: { type: [string, "null"], description: "Airbnb's reservation code" }
+        status:
+          type: string
+          enum: [pending, confirmed]
+          description: "`pending` is an Airbnb hold Airbnb has not confirmed yet."
+        airbnb_url: { type: [string, "null"], description: The reservation in the Airbnb host portal }
 
     TicketReissue:
       type: object
@@ -10976,6 +11381,37 @@ components:
         google_place_id: { type: [string, "null"] }
         timezone: { type: [string, "null"], description: "Always null today — no underlying column." }
         notes: { type: [string, "null"], description: "Always null today — no underlying column." }
+        description:
+          type: [string, "null"]
+          description: The location's description; for an itinerary step, the step's own text.
+        attach_to:
+          type: [string, "null"]
+          enum: [product, organisation, partner, null]
+          description: Kind of record the location belongs to, as `POST /locations` takes it.
+        attach_to_id: { type: [string, "null"], description: "Id of the `attach_to` record." }
+        duration_minutes:
+          type: [integer, "null"]
+          description: |
+            How long guests stay at this step of the product's itinerary, as the
+            operator stored it (a channel may round it; this is never the
+            rounded value). Null: the location is not a step.
+        itinerary_position:
+          type: [integer, "null"]
+          description: |
+            1-based place among ALL of the product's locations: PRIMARY and
+            START first, the visited locations in the operator's order, END
+            last. The itinerary is the locations with a `duration_minutes`, in
+            this order. Null for a location of any other parent.
+        step_photo:
+          description: The step's photo, one of the product's media; null when it has none.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [id, url, thumbnail_url]
+              properties:
+                id: { type: string }
+                url: { type: [string, "null"], format: uri }
+                thumbnail_url: { type: [string, "null"], format: uri }
         created_at: { type: [string, "null"], format: date-time }
 
     Media:
@@ -12220,6 +12656,29 @@ components:
             accepted too, and deliberately not advertised: the string
             spelling covers every `attach_to`, so a client generated from
             this document can always send one.
+        description: { type: [string, "null"], maxLength: 255, description: "A product location's text: the step's when it is an itinerary step, the meeting point's directions on a START location. Product locations only (422 otherwise)." }
+        duration_minutes:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 1440
+          description: |
+            Makes the location a step of its product's itinerary, for that many
+            minutes; null takes it out. Product locations only (422 otherwise).
+        step_photo_id:
+          type: [integer, "null"]
+          minimum: 1
+          description: |
+            The step's photo: the id of one of the product's own media
+            (`GET /products/{id}/media`); 422 for any other. Null removes it.
+            Product locations only.
+        itinerary_position:
+          type: integer
+          minimum: 1
+          description: |
+            Moves a VISITED or SECONDARY location to this place among the
+            product's locations, the reorder the product screen does by
+            dragging. 422 outside the visited group's range, or for PRIMARY,
+            START and END, which keep their place. Product locations only.
         dry_run: { type: boolean, default: false }
 
     UpdateLocationRequest:
@@ -12227,8 +12686,9 @@ components:
       description: |
         Mirrors `UpdateLocationRequest::rules()`. The controller persists only
         `type`, `name`, `latitude`, `longitude`, `google_place_id`, `region`,
-        and (when `address` is provided) `street_address`. `timezone` and
-        `notes` are accepted but dropped on persist.
+        `description`, the itinerary step fields and (when `address` is
+        provided) `street_address`. `timezone` and `notes` are accepted but
+        dropped on persist.
       properties:
         type:
           type: string
@@ -12240,6 +12700,29 @@ components:
         google_place_id: { type: [string, "null"] }
         timezone: { type: [string, "null"], maxLength: 64, description: "Accepted but not stored." }
         notes: { type: [string, "null"], description: "Accepted but not stored." }
+        description: { type: [string, "null"], maxLength: 255, description: "A product location's text: the step's when it is an itinerary step, the meeting point's directions on a START location. Product locations only (422 otherwise)." }
+        duration_minutes:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 1440
+          description: |
+            Makes the location a step of its product's itinerary, for that many
+            minutes; null takes it out. Product locations only (422 otherwise).
+        step_photo_id:
+          type: [integer, "null"]
+          minimum: 1
+          description: |
+            The step's photo: the id of one of the product's own media
+            (`GET /products/{id}/media`); 422 for any other. Null removes it.
+            Product locations only.
+        itinerary_position:
+          type: integer
+          minimum: 1
+          description: |
+            Moves a VISITED or SECONDARY location to this place among the
+            product's locations, the reorder the product screen does by
+            dragging. 422 outside the visited group's range, or for PRIMARY,
+            START and END, which keep their place. Product locations only.
         dry_run: { type: boolean, default: false }
 
     # ──────────────────────────────────────────────────────────────────

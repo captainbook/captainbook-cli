@@ -110,6 +110,21 @@ There is no incremental-sync signal for those resources. List them in full and d
 
 One resource takes `--since` with different semantics: `media list --since` bounds `media_updated_at`, the column that endpoint publishes as `created_at`. See [media.md](media.md).
 
+### Soft deletes and `--include-trashed`
+
+`--include-trashed` lifts the `SoftDeletes` scope, and since spec 1.72.0 it is on **every by-id read as well as the lists** — twelve single-object reads always honoured the parameter and simply did not document it, so the flag did not exist. If you hold an older copy of the contract, or an older `ceebee`, expect the flag to be missing on `get` and present on `list`.
+
+The rule now is simply: **it applies wherever it is declared.** Read `--help`; do not infer it from the model. `gift-certificates list-available` and `segments list` refuse the key with `422 VALIDATION_FAILED` even though both models soft-delete.
+
+What makes this load-bearing rather than diagnostic is that a soft delete is not always an operator pressing delete:
+
+- **Voiding a gift certificate sets `deleted_at`.** `gift-certificates get-issued <id>` answers `404` for a certificate you voided one call earlier — read it back with `--include-trashed`. A count taken from `list-issued` without `--include-trashed` or `--status void` silently omits every voided instrument.
+- **Retiring a question cascade-soft-deletes its answers.** On `bookings get <id>` the flag reaches the answers relation, not just the booking row, so a booking's historical answers to a retired question are invisible without it.
+
+It never moves a number: a booking's purchased extras are read `withTrashed` unconditionally, because retiring an add-on does not unsell it.
+
+One sharp edge, and the operation tells you which kind it is. A **list** refuses an unrecognised value (`?include_trashed=maybe`) with a `422`. Most **by-id** reads validate nothing, read that value as `false`, and answer `404` for the soft-deleted row you asked for, with nothing saying why. Only `pricing-tiers get` and `partners get` document the `422`. From the CLI this is hard to hit — `--include-trashed` is a bool flag, so a bad value is refused locally — but it matters the moment you build a request by hand.
+
 ### Boolean flags need `=`, not a space
 
 Write `--send-now=false`, never `--send-now false`.
@@ -286,6 +301,10 @@ The server emits a stable `code` string in every error envelope. The CLI maps ea
 | `POOL_BACKED_ATTRIBUTE_NOT_EDITABLE` | 422 on `bookings update`: the custom attribute is backed by a code pool, which changes only through the atomic claim/release action — writing it directly would leave the same code drawable for a second customer. |
 | `BOOKING_RESOURCE_REQUEST_INVALID` | 422 on `bookings set-resources` when every rejection is request-shape (`MAIN_RESOURCE_REPLACEMENT_AMBIGUOUS` / `REPLACED_RESOURCE_WITHOUT_MAIN`). Same `details.rejections[]` as the 409. Nothing was applied, so the key is released. |
 | `INVALID_STEP_CONFIG` | 422 on the workflow trigger and step writes: either a config field the action's own `rules()` rejected, or — since spec 1.60.0 — a type that does not fit the step holding it (a misspelt `sendEmail`, a `delay` step carrying `send_email`, an `action` step carrying `delay`). `details.errors` is Laravel-shaped field => messages and is where the explanation lives; the top-level message is a fixed sentence. The CLI refuses the delay mismatches locally, before the request. Since spec 1.61.0 the same code also covers a parent that cannot hold children: `parent_step_id` / `parent_ref` must name a CONDITION or a LOOP, because those are the only step types that run their children, and a step parented to anything else used to be written and then silently never run. The composed `workflows create --steps` form is refused locally (the whole tree is in one body, so the CLI can resolve the ref); `workflows steps create --parent-step-id` names a server-side row whose type is not in the request, so that one is the server's 422. |
+| `AIRBNB_BOOKING_LOCKED` | 409 on `bookings cancel` / `comp` / `reschedule` / `refund`: the booking is Airbnb's. Airbnb cancels a whole departure or nothing, and only the guest can ask Airbnb for a change, so none of the four is available here. `details.airbnb_url` opens the reservation in the Airbnb host portal. On `refund` the cause is different — Airbnb holds the guest's payment, so a refund recorded here would refund nobody — and the check runs **before** the dry run, so no clean preview exists. To clear the whole departure instead, see `availabilities delete`. |
+| `AIRBNB_CANCELLATION_REQUIRED` | 422 on `availabilities delete`, `availabilities bulk-delete`, `products delete` and `product-options delete`: a departure in scope holds an Airbnb booking (a **pending** Airbnb hold counts). Nothing changed. `details.airbnb_guests` names every guest, `details.airbnb_reasons` the vocabulary for the flag you need. Only `availabilities delete <id> --airbnb-reason --airbnb-message` calls Airbnb; the other three never do, so clear those departures one at a time first. |
+| `AIRBNB_CANCELLATION_FAILED` | 409 on `availabilities delete`: Airbnb refused, failed, or another cancellation of the same departure is running. **Nothing changed in CaptainBook.** `retriable` says whether the same call may succeed later — when it is true the refusal **released your idempotency key**, so re-run the identical call under the SAME key. When it is false the cause is on Airbnb's side (a host cancellation policy window, say) and retrying buys nothing. The message carries Airbnb's own reason and is the only thing that does. |
+| `AIRBNB_CANCELLATION_INCOMPLETE` | 409 on `availabilities delete`, always retriable: Airbnb cancelled the departure and finishing in CaptainBook did not, or a departure sold through several Airbnb accounts was only partly cancelled. The bookings Airbnb cancelled ARE cancelled here; the rest and the departure row are untouched. **Releases its key** — re-run the identical call, which skips the guests Airbnb already cancelled. |
 | `RATE_LIMITED` | 429; respect `Retry-After`. |
 
 ## Capability table

@@ -60,12 +60,20 @@ func questionsDefs() []CommandDef {
 			Use: "questions get <id>", Short: "Show one question", Kind: KindRead,
 			Verb: "GET", Path: "/questions/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowQuestionWithResponse(ctx, id)
+				p := &gen.ShowQuestionParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowQuestionWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}

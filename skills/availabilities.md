@@ -220,6 +220,52 @@ If the row has a confirmed Booking attached, both calls return 409 `AVAILABILITY
 
 **Channel retraction.** If the row's ProductOption is mapped to GetYourGuide, the delete also queues a `vacancies: 0` push so GYG stops selling the slot rather than waiting for its next scheduled pull — GYG has no delete endpoint, so zeroing vacancies is the only retraction there is. It's best-effort and asynchronous: the `204` means the row is gone locally, **not** that GYG has been told. The push is skipped when the slot is in the past or past the 90-day horizon, when `bookable_type` isn't a ProductOption, when another live availability still occupies the same datetime, or when the option's product is already gone. Dry-run queues nothing. Channels other than GYG aren't wired up yet.
 
+### 7a. Cancel a departure that holds Airbnb bookings (spec 1.74.0)
+
+Airbnb is the first channel whose bookings this API does not own, and the rules it imposes are not the ones every other channel follows:
+
+- **Airbnb cancels a whole departure or nothing.** There is no per-reservation cancel, which is why `bookings cancel` on an Airbnb booking is a flat `409 AIRBNB_BOOKING_LOCKED` and this command is the only way to clear one.
+- **Airbnb needs its own reason and a message it sends to every guest.** So this delete takes `--airbnb-reason` and `--airbnb-message`, together or not at all — the CLI refuses one without the other before the request leaves. The gate reads the body it is about to send, so the pair may be split between a flag and `--data`, and half a pair inside `--data` is refused too.
+- **A pending Airbnb hold counts.** It blocks the delete exactly as a confirmed reservation does.
+
+Preview first. The dry run calls Airbnb for nothing and is the only place you see who is about to be cancelled:
+
+```bash
+ceebee inventory availabilities delete av_2026_05_05_po88 --dry-run --format table
+# Dry-run preview for Availability (would_apply: true):
+#   - deleted_at:  (unset)  →  "2026-05-01T09:12:00Z"
+#
+# Airbnb: applying this cancels 2 reservation(s) on Airbnb, messages every guest, and cannot be undone:
+#   ! Dana Reyes, party of 4 [confirmed] HMABC123 availability=av_2026_05_05_po88 booking=bk_71
+#         https://airbnb.com/hosting/reservations/HMABC123
+#   ! Sam Okafor, party of 2 [pending] availability=av_2026_05_05_po88 booking=bk_72
+#   Airbnb refunds these guests, no payment provider here does, and Airbnb may charge you under its host cancellation policy.
+```
+
+Each line carries its own `availability=` because the same refusal is raised by `products delete` and `product-options delete`, where the guests span several departures and that id is the argument to the delete you have to run next.
+
+Commit with both fields. Without them the COMMIT is refused `422 AIRBNB_CANCELLATION_REQUIRED`, which names the guests and the accepted reasons in `error.details`. The preview above needs neither field — that is the point of it, since you cannot write the guest message before you know who is on the departure. The spec does not say whether a preview WITHOUT the pair is ever refused instead of answering `200` (it documents only that the dry run lists the guests and calls nothing), so handle both: either way the guests come back, under `data.airbnb_guests` or `error.details.airbnb_guests`.
+
+```bash
+ceebee inventory availabilities delete av_2026_05_05_po88 \
+  --airbnb-reason WEATHER \
+  --airbnb-message "Storm warning for the bay; we have to cancel. Apologies."
+```
+
+`--airbnb-reason` is Airbnb's own enum: `EMERGENCY | GUEST_ALTER | GUEST_REQUIREMENTS | BAD_GUEST | WEATHER | OTHER`. `--airbnb-message` goes to every guest on the departure verbatim (the server caps it at 1000 characters).
+
+**Order of operations, and what each failure means.** Airbnb is cancelled FIRST, then the Airbnb bookings in CaptainBook, then the row:
+
+| Outcome | What happened |
+|---------|---------------|
+| `204` | Airbnb cancelled, CaptainBook cancelled, row deleted. |
+| `409 AIRBNB_CANCELLATION_FAILED` | Airbnb refused or failed, or another cancellation of this departure is already running. **Nothing changed here.** Retriable only when `error.retriable` is true; when it is, the idempotency key was released, so re-run the identical call with the same key. |
+| `409 AIRBNB_CANCELLATION_INCOMPLETE` | Airbnb cancelled and the CaptainBook half did not, or a departure sold through several Airbnb accounts was only partly cancelled. The bookings Airbnb cancelled ARE cancelled here; the rest and the row are untouched. Always retriable, key released — **re-run the same call**, which skips the guests Airbnb already cancelled. |
+
+Two things that do NOT change: confirmed bookings from every other channel still refuse the delete with `AVAILABILITY_HAS_CONFIRMED_BOOKING` and are not cancelled here, and no payment provider is touched for the Airbnb guests — Airbnb refunds them.
+
+**`bulk-delete` never does any of this.** It is refused `422 AIRBNB_CANCELLATION_REQUIRED` while any matched departure holds an Airbnb booking, and deletes no rows at all. Clear those departures one at a time with the command above, then send the rest of the list.
+
 ### 8. Bulk soft-delete, by id or across a date range (synchronous)
 
 Intent: rip every August slot off `88` because the venue closed for the month.
@@ -432,6 +478,7 @@ Cost is bounded: 3 batched queries per page regardless of page size, no per-row 
 
 ## Pitfalls
 
+- ⚠️ **An Airbnb departure needs `--airbnb-reason` AND `--airbnb-message`, and only `delete <id>` can clear one.** `bulk-delete` refuses the whole request (no rows deleted) while any matched departure holds an Airbnb booking, including a pending hold, and so do `products delete` and `product-options delete`. Cancelling through Airbnb messages every guest, may charge you under Airbnb's host cancellation policy, and cannot be undone — preview with `--dry-run` first, which calls Airbnb for nothing and lists the guests.
 - ⚠️ **Bulk-update is async and has no in-band completion signal in V1.** Exit 0 + `BULK_UPDATE_ACCEPTED` on stderr means the audit row was created and jobs queued on `inventory`. Confirm by polling `availabilities list` or by reading the `BulkAvailabilityUpdate` audit row server-side. Phase 2 will add `GET /availabilities/bulk-updates/{id}`.
 - ⚠️ **One setting per bulk call.** `capacity AND booking-status` requires two calls; the underlying job dispatcher can only carry one setting at a time. The CLI enforces this by exposing five separate subcommands.
 - ⚠️ **Date range is half-open `[from, to)`.** `--from 2026-05-01 --to 2026-06-01` matches every May date, NOT June 1.

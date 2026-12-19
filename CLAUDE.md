@@ -38,21 +38,30 @@ direction proves every flag the CLI has exists in the spec, the other proves
 every operation and field the spec has is reachable from the CLI. Neither alone
 can see absence.
 
-Six things those tests deliberately do NOT prove, each with its own guard:
+Seven things those tests deliberately do NOT prove, each with its own guard:
 
 - **That a value reaches the wire.** A flag can be declared and never wired, and
   both drift directions stay green. `cmd/inventory/wire_capture_test.go` (plus
   the per-sync `wire_capture_134_test.go`, `wire_capture_156_test.go`,
   `wire_capture_160_test.go`, `wire_capture_163_test.go`,
-  `wire_capture_166_test.go` and `wire_capture_168_test.go`) and
+  `wire_capture_166_test.go`, `wire_capture_168_test.go` and
+  `wire_capture_174_test.go`) and
   `cmd/stats_wire_test.go` assert on the request
   the server actually receives. `wire_capture_160_test.go`,
-  `wire_capture_163_test.go` and `wire_capture_166_test.go` also cover the other
+  `wire_capture_163_test.go`, `wire_capture_166_test.go` and
+  `wire_capture_174_test.go` also cover the other
   thing a drift test cannot see: a gate that refuses BEFORE the request, so each
   LOCAL-refusal case asserts the server received nothing and each legal pair
   asserts it did. Their server-refusal cases are the mirror image, asserting the
   request DID arrive, since an assertion on a response the CLI never fetched
   would pass for the wrong reason.
+  A documentation-only bump upstream can be a whole new surface here, and this
+  is the guard it needs: the CLI exposes one flag per DOCUMENTED parameter, so
+  1.72.0 declaring `include_trashed` on twelve by-id reads that already honoured
+  it added twelve flags at once — twelve chances to declare one and never assign
+  it to the generated Params, all green in both directions. Assert absence too
+  where the closure sends a parameter only when true; otherwise a closure
+  sending an unconditional `false` is indistinguishable from a correct one.
 - **That a REQUEST SHAPE and a RESPONSE STATUS pair as the spec says.** The
   1.68.0 sync changed nothing a caller sends and left the whole suite green: the
   server moved one refusal from the commit to the preview, so what became newly
@@ -96,6 +105,25 @@ Six things those tests deliberately do NOT prove, each with its own guard:
   A golden fixture is a CLAIM about what the server returns: two of them
   asserted fields (`published_at`, `name`/`product_option_id`/`availability_id`)
   that no schema or resource has ever carried.
+  It also says nothing about a SIBLING of `diff`. Three response keys sit
+  beside it rather than inside it — `ticket_reissue`, `guest_mix_warnings` and
+  (1.74.0) `airbnb_guests` — and a render that walks only the diff drops each
+  one in silence, which is why all three are fields on `DiffEnvelope` with their
+  own block in `renderDiff`. On a dry-run response, check whether `data` carries
+  anything outside `would_apply`, `diff` and `side_effects` before deciding the
+  renderer needs no change.
+- **Anything in `error.details`.** Nothing reads the spec's error catalogue
+  against the registry in `internal/inventory/errors.go`, and
+  `TestErrorCode_CoversEveryRegisteredCode` only asserts that SOME code reaches
+  the audit row — an unregistered code passes it through `RawAPIError`, which
+  carries `code` and `message` and drops `details` entirely. So the test is green
+  exactly when the actionable half of a refusal is being thrown away. 1.74.0's
+  four Airbnb codes are the case to copy: `airbnb_url` IS the fix for
+  `AIRBNB_BOOKING_LOCKED`, and `airbnb_guests` is the blast radius for
+  `AIRBNB_CANCELLATION_REQUIRED`. On every sync, read the new codes' `details`
+  keys and ask whether the message without them still names a way out. Raise the
+  catalogue floor in that test when the spec grows; a stale floor is how four
+  unmapped codes would still have reported "verified".
 
 ### Regenerating the inventory client
 

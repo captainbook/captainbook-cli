@@ -8,6 +8,30 @@ import (
 	"github.com/captainbook/captainbook-cli/internal/inventory/gen"
 )
 
+// pricingTierPushNote is the 1.73.0 change, stated once and appended to all
+// four writes.
+//
+// Before 1.73.0 these four dispatched NOTHING. A price an agent changed here
+// reached the widget and left every channel on the old number indefinitely,
+// while the identical edit made in the web UI pushed everywhere — so the CLI
+// was the one surface on which a repricing silently half-landed. It is in the
+// help text rather than only in a comment because the operator-visible fact
+// changed in both directions: the write now has reach it did not have, and
+// PATCH now moves departures already on the calendar.
+const pricingTierPushNote = "\n\nSince spec 1.73.0 this write ANNOUNCES the price change: the channels are " +
+	"pushed, the channel-policy overlays for the product's future departures are " +
+	"invalidated, and the catalogue reads are refreshed. Before 1.73.0 it dispatched " +
+	"nothing, so a price changed here stayed on the widget alone."
+
+// pricingTierPatchNote is the half of 1.73.0 that only PATCH carries, and the
+// half with a blast radius: it edits rows the caller did not name.
+const pricingTierPatchNote = "\n\nA new --amount also reaches the departures ALREADY on the calendar. Any " +
+	"future availability still carrying a per-slot override EQUAL to the price being " +
+	"replaced is released and follows the catalogue again; one carrying a DIFFERENT " +
+	"override keeps it. So the change reaches every departure that was following the " +
+	"catalogue, which is not the same as every departure — reprice the rest with " +
+	"`availabilities update <id> --fares` or `availabilities bulk-update pricing`."
+
 // pricingTiersDefs declares pricing tiers: list, get, create, update,
 // delete, restore.
 //
@@ -114,7 +138,8 @@ func pricingTiersDefs() []CommandDef {
 			DryRunMode: DryRunBody,
 			Long: "Pricing tier = headcount band on a parent PricingCategory (the named bucket like " +
 				"Adults/Children). --pricing-category-id and --amount are required; --min/--max " +
-				"describe the inclusive headcount band (--max omitted = open-ended).",
+				"describe the inclusive headcount band (--max omitted = open-ended)." +
+				pricingTierPushNote,
 			Flags: []FlagDef{
 				{Name: "pricing-category-id", Type: "string", Required: true, Description: "Owning PricingCategory row"},
 				{Name: "amount", Type: "int", Required: true, Description: "Price (minor units, persisted as the fare column)"},
@@ -149,7 +174,8 @@ func pricingTiersDefs() []CommandDef {
 			DryRunMode:     DryRunBody,
 			PositionalArgs: []string{"id"},
 			Long: "Update a tier. Sending --pricing-category-id reparents the tier under a " +
-				"different PricingCategory (404 if the target category doesn't exist).",
+				"different PricingCategory (404 if the target category doesn't exist)." +
+				pricingTierPushNote + pricingTierPatchNote,
 			Flags: []FlagDef{
 				{Name: "pricing-category-id", Type: "string", Description: "Reparent under a different PricingCategory"},
 				{Name: "amount", Type: "int", Description: "Price (minor units, persisted as the fare column)"},
@@ -189,7 +215,8 @@ func pricingTiersDefs() []CommandDef {
 			DryRunMode: DryRunNotSupported,
 			Long: "Soft-deletes a pricing tier. This endpoint does NOT support --dry-run; " +
 				"docs recommend running `pricing-tiers get <id>` first to inspect downstream " +
-				"impact (availabilities + bookings referencing this tier).",
+				"impact (availabilities + bookings referencing this tier)." +
+				pricingTierPushNote,
 			PositionalArgs: []string{"id"},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
@@ -208,6 +235,7 @@ func pricingTiersDefs() []CommandDef {
 			Kind: KindMutation, Verb: "POST", Path: "/pricing-tiers/{id}/restore",
 			Ability: invpkg.Write, DryRunMode: DryRunBody,
 			PositionalArgs: []string{"id"},
+			Long:           "Restores a soft-deleted pricing tier." + pricingTierPushNote,
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {

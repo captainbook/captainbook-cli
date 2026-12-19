@@ -78,6 +78,75 @@ type DiffEnvelope struct {
 	// silently" (spec, 1.47.0). An empty array means the mix satisfies every
 	// rule and is distinguishable from the key being absent.
 	GuestMixWarnings []GuestMixWarning `json:"guest_mix_warnings,omitempty"`
+
+	// AirbnbGuests is present on the DRY RUN of DELETE /availabilities/{id}
+	// (spec 1.74.0) when the departure holds Airbnb bookings, and it is parsed
+	// here for the same reason the two above are: it sits beside `diff`, not
+	// inside it, so a render that walked only the diff dropped it in silence.
+	//
+	// Dropping it is worse here than for either sibling. This preview is the
+	// ONLY place an operator sees who is about to be cancelled, and the commit
+	// it precedes cancels every reservation on the departure through Airbnb,
+	// messages all of them, may charge the host under Airbnb's cancellation
+	// policy, and cannot be undone. A preview that renders a one-line row
+	// deletion and says nothing about four guests is the diff misleading
+	// someone about what they are approving.
+	AirbnbGuests []AirbnbGuest `json:"airbnb_guests,omitempty"`
+}
+
+// AirbnbGuest mirrors the spec's AirbnbGuest schema: one Airbnb booking on a
+// departure, as the dry run and the 422 refusal both name it.
+//
+// Status is `pending` or `confirmed`, and the difference matters to the reader
+// rather than to the call: a pending Airbnb hold still counts as a booking that
+// blocks the delete, which is the part an operator does not expect.
+type AirbnbGuest struct {
+	BookingID        string `json:"booking_id"`
+	AvailabilityID   string `json:"availability_id"`
+	Name             string `json:"name"`
+	Guests           int64  `json:"guests"`
+	ConfirmationCode string `json:"confirmation_code"`
+	Status           string `json:"status"`
+	AirbnbURL        string `json:"airbnb_url"`
+}
+
+// Line renders one guest as a single row, shared by the dry-run preview in this
+// file and the AIRBNB_CANCELLATION_REQUIRED refusal in errors.go. One spelling
+// rather than two, because the two surfaces describe the same set and an
+// operator comparing a preview against the refusal that follows it should not
+// have to reconcile two layouts.
+func (g AirbnbGuest) Line() string {
+	var b strings.Builder
+	name := g.Name
+	if name == "" {
+		name = "(unnamed guest)"
+	}
+	b.WriteString(name)
+	if g.Guests > 0 {
+		b.WriteString(fmt.Sprintf(", party of %d", g.Guests))
+	}
+	if g.Status != "" {
+		b.WriteString(" [" + g.Status + "]")
+	}
+	if g.ConfirmationCode != "" {
+		b.WriteString(" " + g.ConfirmationCode)
+	}
+	// availability= before booking= because it is the ACTIONABLE half. Both
+	// surfaces that print this line end in the same instruction — clear the
+	// departure with `availabilities delete <id>`, one at a time — and on a
+	// product or product-option delete the guests span many departures, so a
+	// line naming only the booking leaves the operator to find every <id>
+	// somewhere else. It was parsed off the payload and rendered nowhere.
+	if g.AvailabilityID != "" {
+		b.WriteString(" availability=" + g.AvailabilityID)
+	}
+	if g.BookingID != "" {
+		b.WriteString(" booking=" + g.BookingID)
+	}
+	if g.AirbnbURL != "" {
+		b.WriteString("\n      " + g.AirbnbURL)
+	}
+	return b.String()
 }
 
 // GuestMixWarning mirrors the spec's `guest_mix_warnings[]` sub-object, whose
@@ -373,6 +442,39 @@ func renderDiff(w io.Writer, env DiffEnvelope, opts renderOptions) error {
 			if _, err := fmt.Fprintf(w, "  ! %s: %s\n", gw.Title, gw.Message); err != nil {
 				return err
 			}
+		}
+	}
+
+	if len(env.AirbnbGuests) > 0 {
+		if _, err := fmt.Fprintln(w); err != nil {
+			return err
+		}
+		// Phrased as what the commit DOES, not as what the departure holds. A
+		// heading reading "Airbnb bookings on this departure" is information;
+		// this one is the decision the operator is about to take.
+		//
+		// Tense follows would_apply, as the side-effects label below does.
+		// Today only the preview can reach this — the commit answers 204 with
+		// no envelope at all — but "applying this cancels" on a cancellation
+		// that already happened would be the one reading an operator must not
+		// get, so the branch is written rather than assumed away.
+		headline := "Airbnb: applying this cancels %d reservation(s) on Airbnb, messages every guest, and cannot be undone:\n"
+		if !env.WouldApply {
+			headline = "Airbnb: this cancelled %d reservation(s) on Airbnb and messaged every guest. It cannot be undone:\n"
+		}
+		if _, err := fmt.Fprintf(w, headline, len(env.AirbnbGuests)); err != nil {
+			return err
+		}
+		for _, g := range env.AirbnbGuests {
+			if _, err := fmt.Fprintf(w, "  ! %s\n", g.Line()); err != nil {
+				return err
+			}
+		}
+		if _, err := fmt.Fprintln(w, "  Airbnb refunds these guests, no payment provider here does, and Airbnb may charge you under its host cancellation policy."); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(w, "  A guest shown as pending is an Airbnb hold Airbnb has not confirmed; it is cancelled too."); err != nil {
+			return err
 		}
 	}
 

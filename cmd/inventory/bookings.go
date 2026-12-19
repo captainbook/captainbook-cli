@@ -46,6 +46,21 @@ import (
 // transaction_id; comp: reason, notify_customer).
 //
 // Tuned diff renderer: "Booking".
+// airbnbLockedNote is the 1.74.0 refusal shared by cancel, comp, reschedule and
+// refund, stated once because the reason is one reason: Airbnb owns these
+// reservations and cancels whole departures only.
+//
+// Refund is the one worth reading twice. It is refused for a DIFFERENT reason
+// from the other three — Airbnb holds the guest's payment, so a refund recorded
+// here would refund nobody — and the check runs ahead of the dry run, so a clean
+// preview is not obtainable for an Airbnb booking.
+const airbnbLockedNote = "\n\nAIRBNB. Refused 409 AIRBNB_BOOKING_LOCKED on an Airbnb booking. Airbnb " +
+	"cancels a whole departure or nothing and only the guest can ask Airbnb for a " +
+	"change, so this operation is not available on one from here. " +
+	"`error.details.airbnb_url` opens the reservation in the Airbnb host portal; to " +
+	"clear the whole departure instead, use `availabilities delete <id> " +
+	"--airbnb-reason <reason> --airbnb-message <text>`."
+
 func bookingsDefs() []CommandDef {
 	return []CommandDef{
 		{
@@ -207,12 +222,20 @@ func bookingsDefs() []CommandDef {
 			Use: "bookings get <id>", Short: "Show one booking", Kind: KindRead,
 			Verb: "GET", Path: "/bookings/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted rows, the booking's own and its answers to questions that have since been retired"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowBookingWithResponse(ctx, id)
+				p := &gen.ShowBookingParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowBookingWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}
@@ -428,7 +451,8 @@ func bookingsDefs() []CommandDef {
 				"--reschedule-notes is OMITTED, and --reschedule-notes=\"\" records a " +
 				"deliberately blank one instead of falling back. Whichever is recorded reads " +
 				"back in diff.after.reschedules[], which is where to confirm it landed — the " +
-				"booking's own comments field is written only by `bookings update`.",
+				"booking's own comments field is written only by `bookings update`." +
+				airbnbLockedNote,
 			Flags: []FlagDef{
 				{Name: "availability-id", Type: "int", Required: true, Min: 1, Description: "The DESTINATION departure. It also determines the product option, which is why none is accepted separately — a destination on a different option is a 422"},
 				{Name: "resource-id", Type: "int", Min: 1, Description: "Reassign the guide or asset as part of the move. Omit to let the engine reassign automatically, which preserves the original assignment source when the resource is unchanged"},
@@ -746,7 +770,8 @@ func bookingsDefs() []CommandDef {
 				"server 403s operator tokens on overrides. Cancelling with " +
 				"--refund-policy full or partial moves real money through Stripe; " +
 				"--dry-run returns the policy preview and estimated refund without " +
-				"contacting Stripe or the mailer.",
+				"contacting Stripe or the mailer." +
+				airbnbLockedNote,
 			Flags: []FlagDef{
 				{Name: "reason", Type: "string", Required: true, Description: "Cancellation reason"},
 				{Name: "refund-policy", Type: "string", Required: true, Description: "none|full|partial (all three are CS-only policy overrides)"},
@@ -791,7 +816,13 @@ func bookingsDefs() []CommandDef {
 			PositionalArgs: []string{"id"},
 			Long: "Issue a refund against a booking. Requires the cli:cs ability " +
 				"(operator tokens are 403). Forensic fields amount, reason, " +
-				"transaction_id are captured in the audit log per D37.",
+				"transaction_id are captured in the audit log per D37." +
+				airbnbLockedNote +
+				" Here the cause is different from the other three: Airbnb holds the " +
+				"guest's payment, so a refund recorded in CaptainBook would refund nobody. " +
+				"Refund it on Airbnb, or offer a partial refund from the guest's Airbnb " +
+				"conversation. The check runs BEFORE any dry run, so no clean preview of an " +
+				"Airbnb refund exists.",
 			Flags: []FlagDef{
 				{Name: "amount", Type: "int", Required: true, Description: "Refund amount in minor units"},
 				{Name: "reason", Type: "string", Required: true, Description: "Refund reason"},
@@ -831,7 +862,9 @@ func bookingsDefs() []CommandDef {
 			PositionalArgs: []string{"id"},
 			Long: "Mark a booking as comped (complimentary; no charge to the customer). " +
 				"Requires the cli:cs ability. Forensic fields reason, notify_customer " +
-				"are captured in the audit log per D37.",
+				"are captured in the audit log per D37." +
+				airbnbLockedNote +
+				" A comp CANCELS the booking, which is why it is refused here too.",
 			Flags: []FlagDef{
 				{Name: "reason", Type: "string", Required: true, Description: "Comp reason"},
 				{Name: "notify-customer", Type: "bool", Description: "Notify customer"},

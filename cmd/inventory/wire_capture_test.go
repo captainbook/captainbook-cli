@@ -1081,7 +1081,19 @@ func requiredFlagArgs(c *cobra.Command, skip string) []string {
 		v := "1"
 		switch f.Value.Type() {
 		case "string":
+			// A required string flag whose description opens with an enum run
+			// has to be stubbed with a MEMBER of it. The flat "res_1" stub was
+			// refused by the enum gate before the command's own check ever ran,
+			// which turned a real assertion into an unrelated-reason skip: the
+			// 1.74.0 sync added Max to `locations create --duration-minutes`,
+			// and that command requires --type, so the Max test reported
+			// "invalid value for --type" and never exercised the bound it
+			// exists to exercise. Reading the enum off the live description
+			// keeps the stub legal for every command that declares one.
 			v = "res_1"
+			if tokens := extractEnumTokens(f.Usage); len(tokens) > 0 {
+				v = tokens[0]
+			}
 		case "bool":
 			v = "true"
 		}

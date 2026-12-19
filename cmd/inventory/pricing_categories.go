@@ -361,12 +361,20 @@ func pricingCategoriesDefs() []CommandDef {
 			Use: "pricing-categories get <id>", Short: "Show one pricing category",
 			Kind: KindRead, Verb: "GET", Path: "/pricing-categories/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowPricingCategoryWithResponse(ctx, id)
+				p := &gen.ShowPricingCategoryParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowPricingCategoryWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}

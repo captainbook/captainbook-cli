@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"strings"
 	"time"
 
@@ -216,7 +214,14 @@ func bulkDeleteDef() CommandDef {
 			"rule takes the corrected departures too if the worker has already run — a " +
 			"coin toss on queue latency with an empty season as one outcome. The id scope " +
 			"is immune: ids name rows that exist now, so they cannot reach a departure the " +
-			"worker has not written yet.",
+			"worker has not written yet.\n\n" +
+			"AIRBNB. Refused 422 AIRBNB_CANCELLATION_REQUIRED while ANY matched departure " +
+			"holds an Airbnb booking (a pending Airbnb hold counts), and no rows are " +
+			"deleted. Airbnb cancellations go through Airbnb first and this endpoint never " +
+			"calls it in bulk: delete those departures one at a time with `availabilities " +
+			"delete <id> --airbnb-reason <reason> --airbnb-message <text>`, or send the list " +
+			"again without them. `error.details.airbnb_guests` names each guest and the " +
+			"departure they are on.",
 		Flags: availabilityScopeFlags(),
 		// D20: the scope decides exactly how many departures one call
 		// destroys, which is the largest blast radius in this command tree.
@@ -502,25 +507,6 @@ func overlayJSONField(body []byte, key string, value any) ([]byte, error) {
 	return json.Marshal(m)
 }
 
-// dryRunBodyEditor returns a RequestEditorFn that attaches a JSON body to
-// a request the gen client built without one. Used by `availabilities
-// delete <id>` to send `{"dry_run": true}` on the DELETE — the spec
-// supports a dry-run body but doesn't formally declare a requestBody, so
-// codegen produces no *WithBody variant. Without this we couldn't preview
-// the soft-delete (or trigger the 409 confirmed-booking precheck) before
-// committing.
-func dryRunBodyEditor(body []byte) gen.RequestEditorFn {
-	return func(_ context.Context, req *http.Request) error {
-		req.Body = io.NopCloser(bytes.NewReader(body))
-		req.GetBody = func() (io.ReadCloser, error) {
-			return io.NopCloser(bytes.NewReader(body)), nil
-		}
-		req.ContentLength = int64(len(body))
-		req.Header.Set("Content-Type", "application/json")
-		return nil
-	}
-}
-
 // availabilitiesDefs returns the regular (non-bulk-update) command tree.
 // Bulk-update lives in bulkUpdateCmd because it splits into 5 per-setting
 // subcommands constructed dynamically via bulkUpdateDef. The split is
@@ -609,6 +595,7 @@ func availabilitiesDefs() []CommandDef {
 			PositionalArgs: []string{"id"},
 			Flags: []FlagDef{
 				{Name: "include-pricing", Type: "bool", Description: "Embed pricing_tiers[] with effective amount overlay (default false)"},
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted rows"},
 			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
@@ -619,6 +606,10 @@ func availabilitiesDefs() []CommandDef {
 				if args.FlagSet("include-pricing") {
 					b := args.FlagBool("include-pricing")
 					p.IncludePricing = &b
+				}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
 				}
 				resp, err := r.Client.ShowAvailabilityWithResponse(ctx, id, p)
 				if err != nil {
@@ -841,41 +832,139 @@ func availabilitiesDefs() []CommandDef {
 			DryRunMode: DryRunBody, PositionalArgs: []string{"id"},
 			Long: "Soft-deletes the availability (sets deleted_at). 409 " +
 				"AVAILABILITY_HAS_CONFIRMED_BOOKING is returned if any confirmed " +
-				"Booking is attached — cancel or move the bookings first. The " +
-				"confirmed-booking precheck runs even on --dry-run. For multi-row " +
-				"deletes spanning a date range, use `bulk-delete`.",
+				"Booking from a channel other than Airbnb is attached — cancel or " +
+				"move those bookings first. The confirmed-booking precheck runs even " +
+				"on --dry-run. For multi-row deletes spanning a date range, use " +
+				"`bulk-delete`.\n\n" +
+				"AIRBNB. Airbnb cancels a whole departure or nothing, so an Airbnb " +
+				"booking is never cancelled on its own and this is the only command " +
+				"that can clear one. A departure holding Airbnb bookings (a pending " +
+				"hold counts) is refused 422 AIRBNB_CANCELLATION_REQUIRED until you " +
+				"pass BOTH --airbnb-reason and --airbnb-message; the refusal names " +
+				"the guests under error.details.airbnb_guests, and --dry-run lists " +
+				"them under data.airbnb_guests without calling Airbnb at all. With " +
+				"the pair, Airbnb is cancelled FIRST and may charge you under its " +
+				"host cancellation policy, every guest on the departure is cancelled " +
+				"and messaged, and none of it can be undone — Airbnb refunds those " +
+				"guests, no payment provider here does. Then the Airbnb bookings are " +
+				"cancelled in CaptainBook and the row is deleted.\n\n" +
+				"Two 409s interrupt a cancellation already in flight. " +
+				"AIRBNB_CANCELLATION_INCOMPLETE means Airbnb cancelled and finishing " +
+				"here did not, or a departure sold through several Airbnb accounts was " +
+				"only partly cancelled: the bookings Airbnb cancelled ARE cancelled " +
+				"here, the rest and the row are untouched, and it is always retriable. " +
+				"AIRBNB_CANCELLATION_FAILED means Airbnb refused or failed and NOTHING " +
+				"here changed; it is retriable only when error.retriable is true, " +
+				"because a refusal under Airbnb's host policy will answer the same way " +
+				"forever. Where it is retriable the server released the idempotency " +
+				"key, so re-run the IDENTICAL call under the same key — it skips the " +
+				"guests Airbnb already cancelled.",
+			Flags: []FlagDef{
+				// Both or neither, gated locally below on the assembled body
+				// (flags and --data together). The server ignores
+				// them on a departure holding no Airbnb bookings, so one
+				// without the other is not a 422 everywhere — which is
+				// exactly why the CLI refuses it: on a departure that DOES
+				// hold Airbnb bookings it buys a round trip, and on one that
+				// does not it succeeds while the operator believes a reason
+				// and a guest message were recorded. Unlike the pairings this
+				// repo deliberately leaves to the server (--deliver-at against
+				// --expires-at, steps create --parent-step-id), nothing here
+				// depends on server-side state: both halves are flags on this
+				// invocation.
+				//
+				// The pipe run has to OPEN the description: extractEnumTokens
+				// reads the token run at the START and nothing else, so an
+				// enum stated mid-sentence reads as prose, the local gate
+				// never fires, and TestSpecDrift_FlagDescriptionEnumsMatchSpec
+				// skips the flag in silence. Same trap as `bookings list
+				// --include`, and here it would send Airbnb a reason it does
+				// not accept on a call that cancels every guest.
+				{Name: "airbnb-reason", Type: "string",
+					Description: "EMERGENCY|GUEST_ALTER|GUEST_REQUIREMENTS|BAD_GUEST|WEATHER|OTHER — Airbnb's own cancellation reason, required together with --airbnb-message"},
+				{Name: "airbnb-message", Type: "string",
+					Description: "Message Airbnb sends to every guest on the departure, required with --airbnb-reason (max 1000 characters, enforced by the server)"},
+			},
+			ForensicFields: []string{"airbnb-reason", "airbnb-message"},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				// Spec doesn't declare a requestBody for DELETE but the
-				// server reads `dry_run: true` from a JSON body. On real
-				// delete we send no body at all (matches the 204 contract);
-				// on dry-run we attach the body via reqEditor so audit
-				// body_sha256 reflects what hit the wire. --data, if
-				// supplied, is overlaid on the dry-run body so users can
-				// push debug fields onto the wire (matches every other
-				// mutation closure). On a real delete --data is ignored
-				// because the spec does not accept a body there.
-				var wireBody []byte
-				editors := []gen.RequestEditorFn{}
-				if args.DryRun {
-					body := map[string]any{}
-					if len(args.RawData) > 0 {
-						if err := json.Unmarshal(args.RawData, &body); err != nil {
-							return nil, fmt.Errorf("--data: invalid JSON: %w", err)
-						}
+				// Spec 1.74.0 declares the requestBody this DELETE had always
+				// read, so the body goes through the generated *WithBody
+				// variant and dryRunBodyEditor — the reqEditor that stood in
+				// for the missing variant — is gone with it.
+				//
+				// Every call now carries a body, `{}` on a plain commit where
+				// it used to carry none. The alternative, a nil reader, is
+				// worse than it looks: the generated builder adds
+				// Content-Type unconditionally, so omitting the body puts an
+				// EMPTY Content-Type on the wire. `{}` is a legal request for
+				// a `required: false` body whose three fields are all
+				// optional, it reads identically server-side, and it makes
+				// audit's body_sha256 mean the same thing on every delete
+				// instead of being absent on the commits.
+				//
+				// --data is overlaid so users can push debug fields onto the
+				// wire, matching every other mutation closure.
+				body := map[string]any{}
+				if len(args.RawData) > 0 {
+					if err := json.Unmarshal(args.RawData, &body); err != nil {
+						return nil, fmt.Errorf("--data: invalid JSON: %w", err)
 					}
-					body["dry_run"] = true
-					raw, mErr := json.Marshal(body)
-					if mErr != nil {
-						return nil, mErr
+					if body == nil {
+						return nil, fmt.Errorf("--data: expected a JSON object, got null. " +
+							"Every request body is an object; pass {} for an empty one")
 					}
-					wireBody = raw
-					editors = append(editors, dryRunBodyEditor(wireBody))
 				}
-				resp, err := r.Client.DeleteAvailabilityWithResponse(ctx, id, &gen.DeleteAvailabilityParams{IdempotencyKey: args.IdempotencyKeyUUID}, editors...)
+				// Each half is overlaid on its own, and the pairing is then
+				// checked on the ASSEMBLED body rather than on the two flags.
+				// Both readings of "together" are legal that way: the pair
+				// split across a flag and a --data key is no longer refused for
+				// a body that carries both, and `--data
+				// '{"airbnb_reason":"WEATHER"}'` with no message no longer
+				// SKIPS the gate, which it did while the check ran on the flags
+				// alone — the half-pair the gate exists for, arriving by the
+				// one route that bypassed it.
+				if reason := args.FlagString("airbnb-reason"); reason != "" {
+					body["airbnb_reason"] = reason
+				}
+				if message := args.FlagString("airbnb-message"); message != "" {
+					body["airbnb_message"] = message
+				}
+				// A key explicitly set to null or "" counts as absent: both are
+				// what the server reads as "not sent", so a gate that counted
+				// them as given would pass exactly the request it exists to
+				// refuse.
+				given := func(key string) bool {
+					v, ok := body[key]
+					if !ok || v == nil {
+						return false
+					}
+					if str, isStr := v.(string); isStr {
+						return str != ""
+					}
+					return true
+				}
+				if given("airbnb_reason") != given("airbnb_message") {
+					// Refused BEFORE the request, so the wire-capture test
+					// for this case asserts the server received nothing.
+					return nil, fmt.Errorf("--airbnb-reason and --airbnb-message must be passed together " +
+						"(counting airbnb_reason / airbnb_message in --data): " +
+						"Airbnb requires a reason and a message it sends to every guest, and the server " +
+						"ignores one without the other on a departure holding no Airbnb bookings")
+				}
+				if args.DryRun {
+					body["dry_run"] = true
+				}
+				wireBody, mErr := json.Marshal(body)
+				if mErr != nil {
+					return nil, mErr
+				}
+				resp, err := r.Client.DeleteAvailabilityWithBodyWithResponse(ctx, id,
+					&gen.DeleteAvailabilityParams{IdempotencyKey: args.IdempotencyKeyUUID},
+					"application/json", asReader(wireBody))
 				if err != nil {
 					return &RunResult{WireBody: wireBody}, err
 				}

@@ -419,13 +419,20 @@ func (e *WorkflowNotEditableError) UserMessage() string {
 // failures in one response so the user can fix the workflow in one editing
 // pass. Each entry in Errors carries one validator code (NO_TRIGGER,
 // NO_STEPS, ORPHAN_PARENT_REF, INVALID_STEP_CONFIG, INVALID_STEP_TYPE,
-// CREDIT_LIMIT_EXCEEDED). Step-level failures include StepID.
+// CREDIT_LIMIT_EXCEEDED, and since spec 1.74.0 NODE_UNAVAILABLE,
+// NODE_NOT_PERMITTED and INVALID_STEP_PLACEMENT). Step-level failures include
+// StepID.
+//
+// The code is carried and printed verbatim, so a code added upstream reaches
+// the user without a CLI release — the lists in this file and in the activate
+// command's help text are documentation of the vocabulary, not a filter on it.
 // -----------------------------------------------------------------------------
 
 // WorkflowActivationFailure is one entry in WorkflowNotActivatableError.Errors.
 // StepID is non-nil only for step-level failures (INVALID_STEP_CONFIG,
-// INVALID_STEP_TYPE, ORPHAN_PARENT_REF); the workflow-level failures
-// (NO_TRIGGER, NO_STEPS, CREDIT_LIMIT_EXCEEDED) leave it nil.
+// INVALID_STEP_TYPE, ORPHAN_PARENT_REF, NODE_UNAVAILABLE, NODE_NOT_PERMITTED,
+// INVALID_STEP_PLACEMENT); the workflow-level failures (NO_TRIGGER, NO_STEPS,
+// CREDIT_LIMIT_EXCEEDED) leave it nil.
 type WorkflowActivationFailure struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -918,6 +925,158 @@ func keySuffix(key string) string {
 }
 
 // -----------------------------------------------------------------------------
+// 14b-i. The four Airbnb refusals, in three types (spec 1.74.0, #7466)
+//
+// All of them are typed for one reason: every actionable word is in
+// `error.details`, and RawAPIError carries `code` and `message` alone. Airbnb
+// bookings are the first inventory on this API that another company owns, so
+// "what the caller does next" is never "fix the request and resend" — it is
+// open the host portal, or cancel a whole departure, or re-run the identical
+// call. None of that is derivable from the code.
+//
+//   - AIRBNB_BOOKING_LOCKED (409) carries `airbnb_url`, which IS the fix. It is
+//     raised by bookings cancel / comp / reschedule / refund, and the server's
+//     own sentence is what distinguishes them (refund says Airbnb holds the
+//     guest's payment; cancel says cancel the whole departure instead), so the
+//     message is carried verbatim rather than re-stated here.
+//   - AIRBNB_CANCELLATION_REQUIRED (422) carries `airbnb_guests` and
+//     `airbnb_reasons`. The guests are the blast radius the operator has not
+//     seen yet, and the reasons are the vocabulary of the flag they now have to
+//     pass. A refusal that printed neither would be a refusal naming no way out.
+//   - AIRBNB_CANCELLATION_FAILED / AIRBNB_CANCELLATION_INCOMPLETE (409) release
+//     their Idempotency-Key when retriable, and nothing in the envelope says so.
+//
+// They are deliberately NOT folded into KeyReleasingConflictError even though
+// the last two share its key advice: that type's sentence ends "minting a new
+// key for it is how a retry becomes a double booking", which is true of the
+// three booking 409s and false here. The consequence of a fresh key on a partly
+// cancelled Airbnb departure is a second call to Airbnb, not a second booking,
+// and a message that misnames the danger is worse than one that omits it.
+// -----------------------------------------------------------------------------
+
+type AirbnbBookingLockedError struct {
+	Message   string
+	AirbnbURL string
+	Hint      string
+}
+
+func (e *AirbnbBookingLockedError) Error() string {
+	return fmt.Sprintf("AIRBNB_BOOKING_LOCKED (status 409): %s", e.Message)
+}
+
+func (e *AirbnbBookingLockedError) UserMessage() string {
+	var b strings.Builder
+	b.WriteString("AIRBNB_BOOKING_LOCKED: ")
+	if e.Message != "" {
+		b.WriteString(e.Message)
+	} else {
+		b.WriteString("this booking belongs to Airbnb and cannot be changed from CaptainBook")
+	}
+	b.WriteString("\n  Airbnb cancels a whole departure or nothing, and only the guest can ask Airbnb for a change.")
+	if e.AirbnbURL != "" {
+		b.WriteString("\n  Open the reservation in the Airbnb host portal: " + e.AirbnbURL)
+	}
+	b.WriteString("\n  To clear the whole departure instead, run `ceebee inventory availabilities delete <id> --airbnb-reason <reason> --airbnb-message <text>`.")
+	if e.Hint != "" {
+		b.WriteString("\n  hint: " + e.Hint)
+	}
+	return b.String()
+}
+
+type AirbnbCancellationRequiredError struct {
+	Message string
+	Guests  []AirbnbGuest
+	// Reasons is details.airbnb_reasons: the enum --airbnb-reason accepts. Read
+	// off the envelope rather than hardcoded so a reason Airbnb adds or retires
+	// reaches the operator without a CLI release.
+	Reasons []string
+	Hint    string
+}
+
+func (e *AirbnbCancellationRequiredError) Error() string {
+	return fmt.Sprintf("AIRBNB_CANCELLATION_REQUIRED (status 422): %d Airbnb guest(s)", len(e.Guests))
+}
+
+func (e *AirbnbCancellationRequiredError) UserMessage() string {
+	var b strings.Builder
+	b.WriteString("AIRBNB_CANCELLATION_REQUIRED: ")
+	if e.Message != "" {
+		b.WriteString(e.Message)
+	} else {
+		b.WriteString("this departure holds Airbnb bookings, which are cancelled on Airbnb first")
+	}
+	b.WriteString("\n  Nothing changed.")
+	for _, g := range e.Guests {
+		b.WriteString("\n  - " + g.Line())
+	}
+	b.WriteString("\n  Cancel the whole departure with `ceebee inventory availabilities delete <id> --airbnb-reason <reason> --airbnb-message <text>`, one departure at a time")
+	b.WriteString("\n  — bulk-delete and the product / product-option deletes never call Airbnb.")
+	if len(e.Reasons) > 0 {
+		b.WriteString("\n  Accepted reasons: " + strings.Join(e.Reasons, ", "))
+	}
+	if e.Hint != "" {
+		b.WriteString("\n  hint: " + e.Hint)
+	}
+	return b.String()
+}
+
+type AirbnbCancellationConflictError struct {
+	// Code is AIRBNB_CANCELLATION_FAILED or AIRBNB_CANCELLATION_INCOMPLETE,
+	// closed over by the registry entry rather than read back off the envelope,
+	// for the reason keyReleasingConflict does the same.
+	Code      string
+	Message   string
+	Retriable bool
+
+	// Key is the Idempotency-Key the refused request carried, filled in by
+	// ParseGenResponse off the outgoing request exactly as it is for
+	// KeyReleasingConflictError — the key is minted per invocation and printed
+	// nowhere else, so advice to reuse it needs the key in the sentence.
+	Key string
+}
+
+func (e *AirbnbCancellationConflictError) Error() string {
+	if e.Key != "" {
+		return fmt.Sprintf("%s (status 409): %s (key=%s)", e.Code, e.Message, e.Key)
+	}
+	return fmt.Sprintf("%s (status 409): %s", e.Code, e.Message)
+}
+
+func (e *AirbnbCancellationConflictError) UserMessage() string {
+	var b strings.Builder
+	b.WriteString(e.Code + ": ")
+	if e.Message != "" {
+		// Airbnb's own reason travels in here and nowhere else, which is the
+		// whole value of this arm: the code says a cancellation did not
+		// complete, and only the sentence says why Airbnb refused.
+		b.WriteString(e.Message)
+	} else if e.Code == "AIRBNB_CANCELLATION_INCOMPLETE" {
+		b.WriteString("Airbnb cancelled the departure but finishing in CaptainBook did not")
+	} else {
+		b.WriteString("Airbnb did not cancel the departure")
+	}
+	if e.Code == "AIRBNB_CANCELLATION_INCOMPLETE" {
+		b.WriteString("\n  The bookings Airbnb did cancel are cancelled here too; the rest and the departure row are untouched.")
+	} else {
+		b.WriteString("\n  Nothing changed in CaptainBook.")
+	}
+	if e.Retriable {
+		b.WriteString("\n  Re-run the IDENTICAL call: it skips the guests Airbnb already cancelled.")
+		b.WriteString(fmt.Sprintf("\n  The refusal released your Idempotency-Key%s, so the retry may reuse it", keySuffix(e.Key)))
+		if e.Key != "" {
+			b.WriteString(": --idempotency-key " + e.Key)
+		}
+		b.WriteString(".")
+	} else {
+		// FAILED is retriable only when Airbnb's own failure is — a refusal
+		// under Airbnb's host policy answers the same way forever, and telling
+		// someone to retry it is telling them to call Airbnb again for nothing.
+		b.WriteString("\n  Not retriable: this call will answer the same way until the cause changes on Airbnb's side.")
+	}
+	return b.String()
+}
+
+// -----------------------------------------------------------------------------
 // 14c. PlanLimitReachedError — PLAN_LIMIT_REACHED, 403 (spec 1.38.0-1.40.0)
 //
 // Distinct from FORBIDDEN on purpose, and the distinction is the actionable
@@ -1163,6 +1322,33 @@ func init() {
 		"DEPARTURE_NOT_BOOKABLE": keyReleasingConflict("DEPARTURE_NOT_BOOKABLE"),
 		"NO_RESOURCE_AVAILABLE":  keyReleasingConflict("NO_RESOURCE_AVAILABLE"),
 
+		"AIRBNB_BOOKING_LOCKED": func(status int, env errorEnvelope) error {
+			url, _ := decodeStringField(env.Error.Details, "airbnb_url")
+			return &AirbnbBookingLockedError{
+				Message:   env.Error.Message,
+				AirbnbURL: url,
+				Hint:      env.Error.Hint,
+			}
+		},
+
+		"AIRBNB_CANCELLATION_REQUIRED": func(status int, env errorEnvelope) error {
+			guests, _ := decodeAirbnbGuests(env.Error.Details, "airbnb_guests")
+			reasons, _ := decodeStringSliceField(env.Error.Details, "airbnb_reasons")
+			return &AirbnbCancellationRequiredError{
+				Message: env.Error.Message,
+				Guests:  guests,
+				Reasons: reasons,
+				Hint:    env.Error.Hint,
+			}
+		},
+
+		// Retriable is read off the envelope, not closed over: FAILED is
+		// retriable only when Airbnb's own failure is, and INCOMPLETE is always
+		// retriable per the spec — but hardcoding the latter would make the
+		// message assert a property of a payload it never read.
+		"AIRBNB_CANCELLATION_FAILED":     airbnbCancellationConflict("AIRBNB_CANCELLATION_FAILED"),
+		"AIRBNB_CANCELLATION_INCOMPLETE": airbnbCancellationConflict("AIRBNB_CANCELLATION_INCOMPLETE"),
+
 		"PLAN_LIMIT_REACHED": func(status int, env errorEnvelope) error {
 			// Every field is best-effort: `details` is
 			// `additionalProperties: true`, and `limit`/`current` are numbers on
@@ -1306,6 +1492,35 @@ func keyReleasingConflict(code string) func(status int, env errorEnvelope) error
 	return func(_ int, env errorEnvelope) error {
 		return &KeyReleasingConflictError{Code: code, Message: env.Error.Message}
 	}
+}
+
+// airbnbCancellationConflict builds the registry constructor for the two Airbnb
+// 409s. Same shape, and same reason, as keyReleasingConflict: the code is closed
+// over so a registry key and the code it reports cannot disagree.
+func airbnbCancellationConflict(code string) func(status int, env errorEnvelope) error {
+	return func(_ int, env errorEnvelope) error {
+		return &AirbnbCancellationConflictError{
+			Code:      code,
+			Message:   env.Error.Message,
+			Retriable: env.Error.Retriable,
+		}
+	}
+}
+
+// decodeAirbnbGuests returns details.airbnb_guests, or nil if absent or
+// wrong-shaped. Defensive like every other details reader here: `details` is
+// `additionalProperties: true`, so a shape change must yield an empty list and
+// a message with no guest lines, never a panic at failure time.
+func decodeAirbnbGuests(d map[string]json.RawMessage, key string) ([]AirbnbGuest, bool) {
+	raw, ok := d[key]
+	if !ok {
+		return nil, false
+	}
+	var gs []AirbnbGuest
+	if err := json.Unmarshal(raw, &gs); err != nil {
+		return nil, false
+	}
+	return gs, true
 }
 
 // rawScalarField returns the scalar at key as the server spelled it, or "" if
