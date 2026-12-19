@@ -33,7 +33,7 @@ ceebee inventory locations create \
 
 `--attach-to` is the polymorphic owner kind — one of `product | organisation | partner`. `--attach-to-id` is the owner row id. The CLI never exposes Eloquent FQCNs; the controller resolves the enum to the right relation.
 
-### 2. Add an END + a SECONDARY waypoint
+### 2. Add an END + two SECONDARY waypoints
 
 ```bash
 # End point
@@ -43,13 +43,21 @@ ceebee inventory locations create \
   --attach-to product --attach-to-id 44 \
   --city Paris --country-code FR --postal-code 75016
 
-# Side stop along the way
+# Side stops along the way
+ceebee inventory locations create \
+  --type SECONDARY --name "Musée d'Orsay quay" \
+  --address "1 Rue de la Légion d'Honneur, 75007 Paris" \
+  --attach-to product --attach-to-id 44 \
+  --city Paris --country-code FR --postal-code 75007
+
 ceebee inventory locations create \
   --type SECONDARY --name "Café de Flore" \
   --address "172 Boulevard Saint-Germain, 75006 Paris" \
   --attach-to product --attach-to-id 44 \
   --city Paris --country-code FR --postal-code 75006
 ```
+
+Two side stops rather than one, because a position is 1-based **within the visited group** and a product with a single `SECONDARY` location has exactly one legal position. Example 3a reorders against these two.
 
 ### 3. Update a location
 
@@ -76,15 +84,15 @@ A product's itinerary is exactly its locations that carry a `--duration-minutes`
 ceebee inventory locations list --product-id 44 --format json
 
 # Make the SECONDARY "Café de Flore" stop (location 17) a 45-minute step,
-# third in the order, with one of the product's own photos
+# second of the product's two side stops, with one of the product's own photos
 ceebee inventory locations update 17 \
-  --description "Walk the old harbour wall; the lighthouse is at the far end." \
+  --description "Coffee on the terrace; the boat waits at the quay." \
   --duration-minutes 45 \
-  --itinerary-position 3 \
+  --itinerary-position 2 \
   --step-photo-id 9001
 ```
 
-Note the id: location `12` is `PRIMARY` after example 3, and `--itinerary-position` on a `PRIMARY`, `START` or `END` location is a `422` (below). Only a `VISITED` or `SECONDARY` location moves.
+Two things about that command come straight from the rules below. The id is a `SECONDARY` location, not `12`, which example 3 leaves at `PRIMARY` — `--itinerary-position` on a `PRIMARY`, `START` or `END` location is a `422`. And the position is `2` because product 44 has two visited-group locations after example 2; `3` would be outside the range and a `422` as well. Read the current range with `locations list --product-id 44` rather than guessing it.
 
 Four fields, and each has its own trap:
 
