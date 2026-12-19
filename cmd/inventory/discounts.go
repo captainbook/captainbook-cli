@@ -79,12 +79,20 @@ func discountsDefs() []CommandDef {
 			Use: "discounts get <id>", Short: "Show one discount", Kind: KindRead,
 			Verb: "GET", Path: "/discounts/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowDiscountWithResponse(ctx, id)
+				p := &gen.ShowDiscountParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowDiscountWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}

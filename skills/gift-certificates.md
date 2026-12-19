@@ -44,6 +44,7 @@ Status is derived, not stored, and the order matters: void → expired → redee
 
 - `--status void` works on its own. The server lifts the soft-delete scope for that one value, because the filter's own predicate would otherwise contradict the scope and return zero rows to the CS engineer who just voided a cert.
 - **Any other listing hides them until you pass `--include-trashed`.** A total taken from an unfiltered list is a total over live certs only, and `issued - redeemed - expired` does not recover the voided ones.
+- **`get-issued <id>` answers `404` for a voided cert, one call after your own `void` returned `200`.** Spec 1.72.0 declared `include_trashed` on this read, so `ceebee inventory gift-certificates get-issued gc_42 --include-trashed` is the documented remedy; before that the flag did not exist here at all and the sequence this document describes end to end could not be completed.
 
 **That precedence is why `status` is the wrong key for "what is waiting to be delivered".** `scheduled` means `deliver_at` is set and `delivered_at` is still null — but only on a cert that is in none of the states above it, so a part-spent voucher awaiting delivery reads `partial` and a lapsed one reads `expired`. Ask the delivery columns directly.
 
@@ -176,6 +177,15 @@ ceebee inventory gift-certificates void gc_42 \
 
 `void` needs a `cli:cs` token — it is the one gift-cert operation that isn't `cli:write`.
 
+**Then read it back with `--include-trashed`, or you get a `404`:**
+
+```bash
+ceebee inventory gift-certificates get-issued gc_42 --include-trashed --format json
+# status: "void", void_reason: "purchase disputed by buyer", deleted_at: set
+```
+
+Without the flag that same id is a `404` — `void` sets `deleted_at` and the read's default scope excludes it.
+
 ### 5. Resend the redemption email to a new address
 
 ```bash
@@ -188,7 +198,7 @@ Without `--recipient-email`, resends to the original recipient. External side ef
 ## Pitfalls
 
 - ⚠️ **`void` requires `cli:cs`, the rest of this resource requires `cli:write`.** A `cli:write`-only token is refused on void alone, and refused **locally** — the CLI checks the ability before it sends (one live `whoami` re-check, then `ABILITY_MISSING` and exit `1`), so the request never leaves the machine. `403 FORBIDDEN` is the server's own spelling of that refusal, and it is what a `cli:cs` token whose user lacks `delete_gift_certificate` gets instead. Check with `ceebee inventory whoami --format json | jq '.data.abilities'` before planning a void; remediation is a checkbox on the token in Settings → API tokens (which an admin has to tick, since `issue_cli_cs_token` is admin-only by default).
-- ⚠️ **`void` is a SOFT delete, and the spec's own `include_trashed` description says otherwise.** That parameter claims it "only applies to" products, product options, pricing tiers, extras and questions — it is `$ref`'d by 19 operations, this one included, and here it is the only way to see a voided certificate (`--status void` also lifts the scope, by itself). Believe the behaviour, not the parameter: raised upstream as captainbook/captainbook#9490 and not patched locally, since a vendored spec is never edited here. The practical rule is that any count off an unfiltered `list-issued` is a count over LIVE certs.
+- ⚠️ **`void` is a SOFT delete, so a voided certificate leaves the default scope on BOTH the list and the by-id read.** `--include-trashed` reaches it on either (`--status void` also lifts the scope on `list-issued`, by itself). The spec used to make this worse rather than better: its `include_trashed` description claimed the parameter "only applies to" products, product options, pricing tiers, extras and questions, while 19 operations `$ref`'d it, and this read did not declare the parameter at all although it honoured it. Spec 1.71.0 fixed the description (captainbook/captainbook#9490) and 1.72.0 declared the parameter on the twelve by-id reads that honour it (#9515), which is what gave `get-issued` its `--include-trashed`. If you are reading an older copy of the contract, or running an older `ceebee`, both gaps are still there. The practical rule has not changed: any count off an unfiltered `list-issued` is a count over LIVE certs.
 - ⚠️ **`delete-available` is HARD delete** (not soft). Returns `409 RESOURCE_IN_USE` if any issued `GiftCertificate` still references the SKU. Either void all issued certs first — which needs that `cli:cs` token, not the `cli:write` `delete-available` itself runs on — or accept the orphaning. There is no `restore-available` — once deleted, the SKU is gone.
 - ⚠️ **No server-side dry-run on `delete-available`.** CLI rejects `--dry-run`, so the reference check is yours to run — and `--code` is NOT it. `code` is an exact match on the certificate's own redemption code, not the SKU's name, so `list-issued --code <SKU-name>` matches nothing and reports zero references for a SKU with hundreds. **This endpoint has no SKU filter at all** (`limit`, `cursor`, `include_trashed`, `status`, `recipient_email`, `code`, `since` is the whole list), so the check has to be client-side over every page — collect `$CERTS` with the loop above, then:
 

@@ -752,6 +752,13 @@ func errorCode(err error) string {
 	case *invpkg.KeyReleasingConflictError:
 		// Carries its own code: one type serves three of them.
 		return e.Code
+	case *invpkg.AirbnbBookingLockedError:
+		return "AIRBNB_BOOKING_LOCKED"
+	case *invpkg.AirbnbCancellationRequiredError:
+		return "AIRBNB_CANCELLATION_REQUIRED"
+	case *invpkg.AirbnbCancellationConflictError:
+		// Carries its own code: one type serves both Airbnb 409s.
+		return e.Code
 	case *invpkg.PlanLimitReachedError:
 		return "PLAN_LIMIT_REACHED"
 	case *invpkg.RawAPIError:
@@ -1731,6 +1738,15 @@ func ParseGenResponse(body []byte, httpResp *http.Response, resourceType, resour
 		sent := httpResp.Request.Header.Get(idempotencyKeyHeader)
 		if sent != "" {
 			krc.Key = sent
+		}
+	}
+	// The two Airbnb 409s release the key on the same terms and for the same
+	// reason, so they are filled from the same place rather than from args.
+	var acc *invpkg.AirbnbCancellationConflictError
+	if errors.As(parsed, &acc) && acc.Key == "" && httpResp.Request != nil {
+		sent := httpResp.Request.Header.Get(idempotencyKeyHeader)
+		if sent != "" {
+			acc.Key = sent
 		}
 	}
 	// Partial result for the audit pipeline. Body intentionally NOT set —

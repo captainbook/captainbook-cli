@@ -82,12 +82,20 @@ func transactionsDefs() []CommandDef {
 			Use: "transactions get <id>", Short: "Show one transaction", Kind: KindRead,
 			Verb: "GET", Path: "/transactions/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted rows"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowTransactionWithResponse(ctx, id)
+				p := &gen.ShowTransactionParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowTransactionWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}

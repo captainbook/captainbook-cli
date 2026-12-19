@@ -69,12 +69,20 @@ func customersDefs() []CommandDef {
 			Use: "customers get <id>", Short: "Show one customer", Kind: KindRead,
 			Verb: "GET", Path: "/customers/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowCustomerWithResponse(ctx, id)
+				p := &gen.ShowCustomerParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowCustomerWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}

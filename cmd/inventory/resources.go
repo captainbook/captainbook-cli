@@ -66,12 +66,20 @@ func resourcesDefs() []CommandDef {
 			Use: "resources get <id>", Short: "Show one resource",
 			Kind: KindRead, Verb: "GET", Path: "/resources/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowResourceWithResponse(ctx, id)
+				p := &gen.ShowResourceParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowResourceWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}

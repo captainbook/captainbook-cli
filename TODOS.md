@@ -29,6 +29,42 @@ test that goes through `root.Execute()`.
 **Why:** Silent capability gap — the CLI can add to these lists but never clear them.
 **Priority:** P3 — no reported user need yet; convert per-flag when one appears.
 
+## An `int` flag can't send an explicit `null`, so two 1.74.0 fields are one-way
+
+`locations {create,update} --duration-minutes` and `--step-photo-id` are typed
+`[integer, "null"]` upstream, and in both cases `null` is the documented REVERSE
+of the operation: `duration_minutes: null` takes a location back out of its
+product's itinerary, `step_photo_id: null` drops the step's photo. A cobra `int`
+flag cannot express that, and unlike the `intSlice` case above there is no
+unused spelling to borrow — the spec's own `minimum: 1` means `0` is a server
+`422`, so making it a local sentinel would put the CLI's vocabulary at odds with
+the contract's and `TestSpecDrift_FlagMinMatchesSpecMinimum` would fail on the
+`Min` that pairing requires.
+
+Reachable today through `--data`, which `JSONBodyFromArgs` overlays under the
+typed flags:
+
+    ceebee inventory locations update 12 --data '{"duration_minutes": null}'
+
+That is documented in both flag descriptions and in `skills/locations.md`,
+which is the difference between this and the `intSlice` entry: the escape hatch
+is named at the point of use rather than only here.
+
+The same shape exists on other nullable scalars across the surface
+(`google_place_id`, `latitude`, `longitude`, and the whole `[string, "null"]`
+family), and is only noticeable on these two because clearing them is a named
+operation rather than an edge case. A general fix is a nullable flag type —
+something that distinguishes unset, set-to-value and set-to-null — which is a
+change to `FlagDef`, `declareFlag` and `makeRunE`, not a per-flag patch.
+
+**Why:** a step can be added to an itinerary from the CLI and removed only
+through `--data`, which no agent discovers from `--help` — the same
+discoverability argument `TestSpecCoverage_EveryRequestFieldIsReachable` is
+built on.
+**Priority:** P3 — documented and reachable; raise it if an operator asks for a
+`--duration-minutes=null` spelling, or when a third nullable scalar's clear path
+becomes load-bearing.
+
 ## ~~Spec-drift test can't compare a flag's Go TYPE against the spec~~ — DONE
 
 Closed by `TestSpecDrift_FlagTypesMatchSpecTypes` in
@@ -2079,9 +2115,35 @@ original wording it asserted a boundary that version could not have marked — t
 same class of error one level down, with the cookbook carrying the correction
 until it landed.
 
-## Upstream: `include_trashed`'s description names 5 resources, 19 operations take it
+## ~~Upstream: `include_trashed`'s description names 5 resources, 19 operations take it~~ — DONE
 
-`components/parameters/IncludeTrashed` says it "only applies to resources that
+Closed upstream by captainbook/captainbook#9497, vendored in the 1.74.0 sync.
+The description no longer carries a list: it states the rule — the parameter
+applies wherever it is declared — names the old five-resource sentence only so a
+client holding 1.70.0 or earlier can recognise and discard it, and adds the two
+domain actions that soft-delete (voiding a certificate, a question
+cascade-soft-deleting its answers). An architecture test upstream now checks
+every declaring operation's controller reads the key and reaches
+`withTrashed()`, so the rule cannot drift back into a list, and a second one
+checks the converse.
+
+Its mirror turned up in review of the fix and was closed in the same range:
+#9515 / #9517 found that twelve single-object reads HONOURED the parameter and
+declared it nowhere, so this CLI — which exposes one flag per documented
+parameter — had no `--include-trashed` on any `get`. Spec 1.72.0 declared all
+twelve; `cmd/inventory/wire_capture_174_test.go` pins each one reaching the
+wire, because both drift directions pass whether or not a declared flag is ever
+assigned to the generated Params.
+
+One behaviour the fixed description newly makes readable, and worth knowing: the
+`422` it promises for an unrecognised value is `QueryFilters::validate()`, which
+only the LISTS and two by-id reads (`pricing-tiers`, `partners`) call. Everywhere
+else `?include_trashed=maybe` reads as `false` and the soft-deleted row asked for
+answers `404`. Unreachable from this CLI — the flag is a bool, so pflag refuses a
+bad value locally — but it matters for a hand-built request. Whether those reads
+SHOULD validate is #9515's open question, still open upstream.
+
+**What it was:** `components/parameters/IncludeTrashed` said it "only applies to resources that
 use Laravel's `SoftDeletes` trait (products, product options, pricing tiers,
 extras, questions)". The parameter is `$ref`'d by 19 operations — the five above
 plus `/availabilities`, `/pricing-categories`, `/discounts`, `/gift-certs/issued`,
@@ -2105,10 +2167,10 @@ instruments. `skills/gift-certificates.md` now documents the void/soft-delete
 relationship and the `--status void` auto-lift, read off the controller rather
 than off the parameter.
 
-**Fix:** raised as captainbook/captainbook#9490, asking for a RULE rather than a
-list (the list has to be maintained against 19 operations) plus a sentence on
-domain actions that soft-delete, void being the example. Re-sync when it lands.
-Do not patch the vendored copy.
+**Fix:** was raised as captainbook/captainbook#9490, asking for a RULE rather
+than a list (the list has to be maintained against 19 operations) plus a sentence
+on domain actions that soft-delete, void being the example. #9497 delivered both,
+and did not patch the vendored copy on the way.
 **Why:** this is the parameter a client consults to decide whether a listing is
 complete, and for 14 operations it answers wrongly.
 **Effort:** human XS / CC XS (upstream). **Priority:** P3. **Depends on:** upstream.

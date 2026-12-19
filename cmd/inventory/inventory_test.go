@@ -2127,11 +2127,13 @@ func TestProductsList_StatusGateRejectsArchived(t *testing.T) {
 // Value: protects=every documented error code reaches the audit row's error_code, whichever typed error carries it; fails_when=a new typed error is registered without an errorCode() case, which silently removes error_code from the row; why_new=nothing connected the registry to the audit switch and four codes regressed in one sync; seam=none
 func TestErrorCode_CoversEveryRegisteredCode(t *testing.T) {
 	codes := specErrorCodes(t)
-	// 38 is the catalogue's full size at this spec version; raise it when the
+	// 42 is the catalogue's full size at this spec version; raise it when the
 	// spec grows, never lower it. A floor below the real count lets a dropped
-	// code pass as "the parser found enough".
-	if len(codes) < 38 {
-		t.Fatalf("parsed only %d codes from the spec's Error.code catalogue, want at least 38 — "+
+	// code pass as "the parser found enough". It was 38 before 1.74.0 added the
+	// four Airbnb codes — and a stale floor is exactly how those four could have
+	// gone unmapped while this test still said it had "verified" the catalogue.
+	if len(codes) < 42 {
+		t.Fatalf("parsed only %d codes from the spec's Error.code catalogue, want at least 42 — "+
 			"the catalogue moved or the parser broke, not the CLI", len(codes))
 	}
 

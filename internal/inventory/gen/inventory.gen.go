@@ -22,6 +22,24 @@ const (
 	BearerAuthScopes = "bearerAuth.Scopes"
 )
 
+// Defines values for AirbnbGuestStatus.
+const (
+	AirbnbGuestStatusConfirmed AirbnbGuestStatus = "confirmed"
+	AirbnbGuestStatusPending   AirbnbGuestStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the AirbnbGuestStatus enum.
+func (e AirbnbGuestStatus) Valid() bool {
+	switch e {
+	case AirbnbGuestStatusConfirmed:
+		return true
+	case AirbnbGuestStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AnswerAnswerableType.
 const (
 	AnswerAnswerableTypeCustomer AnswerAnswerableType = "customer"
@@ -847,6 +865,27 @@ const (
 func (e ListBookingsIncludeParam0) Valid() bool {
 	switch e {
 	case Resources:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LocationAttachTo.
+const (
+	LocationAttachToOrganisation LocationAttachTo = "organisation"
+	LocationAttachToPartner      LocationAttachTo = "partner"
+	LocationAttachToProduct      LocationAttachTo = "product"
+)
+
+// Valid indicates whether the value is a known member of the LocationAttachTo enum.
+func (e LocationAttachTo) Valid() bool {
+	switch e {
+	case LocationAttachToOrganisation:
+		return true
+	case LocationAttachToPartner:
+		return true
+	case LocationAttachToProduct:
 		return true
 	default:
 		return false
@@ -1942,6 +1981,36 @@ func (e ListAnswersParamsGranularity) Valid() bool {
 	}
 }
 
+// Defines values for DeleteAvailabilityJSONBodyAirbnbReason.
+const (
+	BADGUEST          DeleteAvailabilityJSONBodyAirbnbReason = "BAD_GUEST"
+	EMERGENCY         DeleteAvailabilityJSONBodyAirbnbReason = "EMERGENCY"
+	GUESTALTER        DeleteAvailabilityJSONBodyAirbnbReason = "GUEST_ALTER"
+	GUESTREQUIREMENTS DeleteAvailabilityJSONBodyAirbnbReason = "GUEST_REQUIREMENTS"
+	OTHER             DeleteAvailabilityJSONBodyAirbnbReason = "OTHER"
+	WEATHER           DeleteAvailabilityJSONBodyAirbnbReason = "WEATHER"
+)
+
+// Valid indicates whether the value is a known member of the DeleteAvailabilityJSONBodyAirbnbReason enum.
+func (e DeleteAvailabilityJSONBodyAirbnbReason) Valid() bool {
+	switch e {
+	case BADGUEST:
+		return true
+	case EMERGENCY:
+		return true
+	case GUESTALTER:
+		return true
+	case GUESTREQUIREMENTS:
+		return true
+	case OTHER:
+		return true
+	case WEATHER:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListBookingsParamsDateField.
 const (
 	ConfirmedAt ListBookingsParamsDateField = "confirmed_at"
@@ -2283,25 +2352,25 @@ func (e ListTransactionsParamsType) Valid() bool {
 
 // Defines values for ListWorkflowExecutionsParamsStatus.
 const (
-	Completed ListWorkflowExecutionsParamsStatus = "completed"
-	Failed    ListWorkflowExecutionsParamsStatus = "failed"
-	Pending   ListWorkflowExecutionsParamsStatus = "pending"
-	Running   ListWorkflowExecutionsParamsStatus = "running"
-	Waiting   ListWorkflowExecutionsParamsStatus = "waiting"
+	ListWorkflowExecutionsParamsStatusCompleted ListWorkflowExecutionsParamsStatus = "completed"
+	ListWorkflowExecutionsParamsStatusFailed    ListWorkflowExecutionsParamsStatus = "failed"
+	ListWorkflowExecutionsParamsStatusPending   ListWorkflowExecutionsParamsStatus = "pending"
+	ListWorkflowExecutionsParamsStatusRunning   ListWorkflowExecutionsParamsStatus = "running"
+	ListWorkflowExecutionsParamsStatusWaiting   ListWorkflowExecutionsParamsStatus = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the ListWorkflowExecutionsParamsStatus enum.
 func (e ListWorkflowExecutionsParamsStatus) Valid() bool {
 	switch e {
-	case Completed:
+	case ListWorkflowExecutionsParamsStatusCompleted:
 		return true
-	case Failed:
+	case ListWorkflowExecutionsParamsStatusFailed:
 		return true
-	case Pending:
+	case ListWorkflowExecutionsParamsStatusPending:
 		return true
-	case Running:
+	case ListWorkflowExecutionsParamsStatusRunning:
 		return true
-	case Waiting:
+	case ListWorkflowExecutionsParamsStatusWaiting:
 		return true
 	default:
 		return false
@@ -2349,6 +2418,29 @@ func (e ListWorkflowsParamsStatus) Valid() bool {
 		return false
 	}
 }
+
+// AirbnbGuest One Airbnb booking on a departure, as an Airbnb refusal or dry run names it.
+type AirbnbGuest struct {
+	// AirbnbUrl The reservation in the Airbnb host portal
+	AirbnbUrl      *string `json:"airbnb_url,omitempty"`
+	AvailabilityId *string `json:"availability_id,omitempty"`
+	BookingId      *string `json:"booking_id,omitempty"`
+
+	// ConfirmationCode Airbnb's reservation code
+	ConfirmationCode *string `json:"confirmation_code,omitempty"`
+
+	// Guests Party size
+	Guests *int `json:"guests,omitempty"`
+
+	// Name The guest's name as Airbnb gave it
+	Name *string `json:"name,omitempty"`
+
+	// Status `pending` is an Airbnb hold Airbnb has not confirmed yet.
+	Status *AirbnbGuestStatus `json:"status,omitempty"`
+}
+
+// AirbnbGuestStatus `pending` is an Airbnb hold Airbnb has not confirmed yet.
+type AirbnbGuestStatus string
 
 // Answer Mirrors `AnswerResource::toArray()`. One customer response to one
 // custom booking `Question`. Returned inline on `GET /bookings/{id}`.
@@ -3839,17 +3931,35 @@ type CreateLocationRequest struct {
 	// shows the normalised value. 422 if it resolves to no country.
 	// Before 1.41.0 this was declared as exactly two characters and
 	// stored verbatim — see **Changes**.
-	CountryCode   *string  `json:"country_code,omitempty"`
-	DryRun        *bool    `json:"dry_run,omitempty"`
-	GooglePlaceId *string  `json:"google_place_id,omitempty"`
-	Latitude      *float32 `json:"latitude,omitempty"`
-	Longitude     *float32 `json:"longitude,omitempty"`
-	Name          string   `json:"name"`
+	CountryCode *string `json:"country_code,omitempty"`
+
+	// Description A product location's text: the step's when it is an itinerary step, the meeting point's directions on a START location. Product locations only (422 otherwise).
+	Description *string `json:"description,omitempty"`
+	DryRun      *bool   `json:"dry_run,omitempty"`
+
+	// DurationMinutes Makes the location a step of its product's itinerary, for that many
+	// minutes; null takes it out. Product locations only (422 otherwise).
+	DurationMinutes *int    `json:"duration_minutes,omitempty"`
+	GooglePlaceId   *string `json:"google_place_id,omitempty"`
+
+	// ItineraryPosition Moves a VISITED or SECONDARY location to this place among the
+	// product's locations, the reorder the product screen does by
+	// dragging. 422 outside the visited group's range, or for PRIMARY,
+	// START and END, which keep their place. Product locations only.
+	ItineraryPosition *int     `json:"itinerary_position,omitempty"`
+	Latitude          *float32 `json:"latitude,omitempty"`
+	Longitude         *float32 `json:"longitude,omitempty"`
+	Name              string   `json:"name"`
 
 	// Notes Accepted but not stored — no column.
 	Notes      *string `json:"notes,omitempty"`
 	PostalCode *string `json:"postal_code,omitempty"`
 	Region     *string `json:"region,omitempty"`
+
+	// StepPhotoId The step's photo: the id of one of the product's own media
+	// (`GET /products/{id}/media`); 422 for any other. Null removes it.
+	// Product locations only.
+	StepPhotoId *int `json:"step_photo_id,omitempty"`
 
 	// StreetAddress Preferred; persisted directly.
 	StreetAddress *string `json:"street_address,omitempty"`
@@ -4540,6 +4650,11 @@ type Error struct {
 	// AVAILABILITY_HAS_ACTIVE_BOOKING, AVAILABILITY_HAS_CONFIRMED_BOOKING,
 	// RESOURCE_IN_USE.
 	//
+	// Airbnb bookings:
+	// AIRBNB_BOOKING_LOCKED, AIRBNB_CANCELLATION_REQUIRED (422),
+	// AIRBNB_CANCELLATION_FAILED (retriable when Airbnb's failure is),
+	// AIRBNB_CANCELLATION_INCOMPLETE (retriable).
+	//
 	// Plan entitlement:
 	// PLAN_LIMIT_REACHED (403). Distinct from FORBIDDEN on purpose: that
 	// one means this token or role may not do it, this one means the
@@ -4805,28 +4920,58 @@ type ListBookingsIncludeParam1 = []ListBookingsIncludeItem
 type Location struct {
 	// Address Derived from `street_address` + `city`. Prefer the component fields.
 	Address *string `json:"address,omitempty"`
-	City    *string `json:"city,omitempty"`
+
+	// AttachTo Kind of record the location belongs to, as `POST /locations` takes it.
+	AttachTo *LocationAttachTo `json:"attach_to,omitempty"`
+
+	// AttachToId Id of the `attach_to` record.
+	AttachToId *string `json:"attach_to_id,omitempty"`
+	City       *string `json:"city,omitempty"`
 
 	// CountryCode ISO 3166-1 **alpha-3**, whatever shape was sent to the create
 	// endpoint. Added in 1.41.0; before that these four address columns
 	// were writable but absent from every read.
-	CountryCode   *string    `json:"country_code,omitempty"`
-	CreatedAt     *time.Time `json:"created_at,omitempty"`
-	GooglePlaceId *string    `json:"google_place_id,omitempty"`
-	Id            *string    `json:"id,omitempty"`
-	Latitude      *float32   `json:"latitude,omitempty"`
-	Longitude     *float32   `json:"longitude,omitempty"`
-	Name          *string    `json:"name,omitempty"`
+	CountryCode *string    `json:"country_code,omitempty"`
+	CreatedAt   *time.Time `json:"created_at,omitempty"`
+
+	// Description The location's description; for an itinerary step, the step's own text.
+	Description *string `json:"description,omitempty"`
+
+	// DurationMinutes How long guests stay at this step of the product's itinerary, as the
+	// operator stored it (a channel may round it; this is never the
+	// rounded value). Null: the location is not a step.
+	DurationMinutes *int    `json:"duration_minutes,omitempty"`
+	GooglePlaceId   *string `json:"google_place_id,omitempty"`
+	Id              *string `json:"id,omitempty"`
+
+	// ItineraryPosition 1-based place among ALL of the product's locations: PRIMARY and
+	// START first, the visited locations in the operator's order, END
+	// last. The itinerary is the locations with a `duration_minutes`, in
+	// this order. Null for a location of any other parent.
+	ItineraryPosition *int     `json:"itinerary_position,omitempty"`
+	Latitude          *float32 `json:"latitude,omitempty"`
+	Longitude         *float32 `json:"longitude,omitempty"`
+	Name              *string  `json:"name,omitempty"`
 
 	// Notes Always null today — no underlying column.
 	Notes      *string `json:"notes,omitempty"`
 	PostalCode *string `json:"postal_code,omitempty"`
 	Region     *string `json:"region,omitempty"`
 
+	// StepPhoto The step's photo, one of the product's media; null when it has none.
+	StepPhoto *struct {
+		Id           string  `json:"id"`
+		ThumbnailUrl *string `json:"thumbnail_url"`
+		Url          *string `json:"url"`
+	} `json:"step_photo,omitempty"`
+
 	// Timezone Always null today — no underlying column.
 	Timezone *string       `json:"timezone,omitempty"`
 	Type     *LocationType `json:"type,omitempty"`
 }
+
+// LocationAttachTo Kind of record the location belongs to, as `POST /locations` takes it.
+type LocationAttachTo string
 
 // LocationType defines model for Location.Type.
 type LocationType string
@@ -6233,19 +6378,38 @@ type UpdateGuestRequest struct {
 
 // UpdateLocationRequest Mirrors `UpdateLocationRequest::rules()`. The controller persists only
 // `type`, `name`, `latitude`, `longitude`, `google_place_id`, `region`,
-// and (when `address` is provided) `street_address`. `timezone` and
-// `notes` are accepted but dropped on persist.
+// `description`, the itinerary step fields and (when `address` is
+// provided) `street_address`. `timezone` and `notes` are accepted but
+// dropped on persist.
 type UpdateLocationRequest struct {
 	// Address Persisted as `street_address` when supplied.
-	Address       *string  `json:"address,omitempty"`
-	DryRun        *bool    `json:"dry_run,omitempty"`
-	GooglePlaceId *string  `json:"google_place_id,omitempty"`
-	Latitude      *float32 `json:"latitude,omitempty"`
-	Longitude     *float32 `json:"longitude,omitempty"`
-	Name          *string  `json:"name,omitempty"`
+	Address *string `json:"address,omitempty"`
+
+	// Description A product location's text: the step's when it is an itinerary step, the meeting point's directions on a START location. Product locations only (422 otherwise).
+	Description *string `json:"description,omitempty"`
+	DryRun      *bool   `json:"dry_run,omitempty"`
+
+	// DurationMinutes Makes the location a step of its product's itinerary, for that many
+	// minutes; null takes it out. Product locations only (422 otherwise).
+	DurationMinutes *int    `json:"duration_minutes,omitempty"`
+	GooglePlaceId   *string `json:"google_place_id,omitempty"`
+
+	// ItineraryPosition Moves a VISITED or SECONDARY location to this place among the
+	// product's locations, the reorder the product screen does by
+	// dragging. 422 outside the visited group's range, or for PRIMARY,
+	// START and END, which keep their place. Product locations only.
+	ItineraryPosition *int     `json:"itinerary_position,omitempty"`
+	Latitude          *float32 `json:"latitude,omitempty"`
+	Longitude         *float32 `json:"longitude,omitempty"`
+	Name              *string  `json:"name,omitempty"`
 
 	// Notes Accepted but not stored.
 	Notes *string `json:"notes,omitempty"`
+
+	// StepPhotoId The step's photo: the id of one of the product's own media
+	// (`GET /products/{id}/media`); 422 for any other. Null removes it.
+	// Product locations only.
+	StepPhotoId *int `json:"step_photo_id,omitempty"`
 
 	// Timezone Accepted but not stored.
 	Timezone *string                    `json:"timezone,omitempty"`
@@ -6922,6 +7086,62 @@ type ListAnswersParams struct {
 // ListAnswersParamsGranularity defines parameters for ListAnswers.
 type ListAnswersParamsGranularity string
 
+// GetAnswerParams defines parameters for GetAnswer.
+type GetAnswerParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
+}
+
 // ListAvailabilitiesParams defines parameters for ListAvailabilities.
 type ListAvailabilitiesParams struct {
 	// Limit Page size (1-200, default 50)
@@ -6930,11 +7150,57 @@ type ListAvailabilitiesParams struct {
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
@@ -6988,6 +7254,11 @@ type CreateAvailabilityParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7026,6 +7297,11 @@ type BulkDeleteAvailabilitiesParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7064,6 +7340,11 @@ type BulkUpdateAvailabilitiesParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7076,6 +7357,20 @@ type BulkUpdateAvailabilitiesParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// DeleteAvailabilityJSONBody defines parameters for DeleteAvailability.
+type DeleteAvailabilityJSONBody struct {
+	// AirbnbMessage Message Airbnb sends to every guest of the departure.
+	// Required with `airbnb_reason` when the departure holds
+	// Airbnb bookings; ignored otherwise.
+	AirbnbMessage *string `json:"airbnb_message,omitempty"`
+
+	// AirbnbReason Airbnb's cancellation reason. Required with
+	// `airbnb_message` when the departure holds Airbnb bookings;
+	// ignored otherwise.
+	AirbnbReason *DeleteAvailabilityJSONBodyAirbnbReason `json:"airbnb_reason,omitempty"`
+	DryRun       *bool                                   `json:"dry_run,omitempty"`
 }
 
 // DeleteAvailabilityParams defines parameters for DeleteAvailability.
@@ -7102,6 +7397,11 @@ type DeleteAvailabilityParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7116,8 +7416,64 @@ type DeleteAvailabilityParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// DeleteAvailabilityJSONBodyAirbnbReason defines parameters for DeleteAvailability.
+type DeleteAvailabilityJSONBodyAirbnbReason string
+
 // ShowAvailabilityParams defines parameters for ShowAvailability.
 type ShowAvailabilityParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
+
 	// IncludePricing When true, embed `pricing_tiers[]` with effective amount
 	// overlay. See `GET /availabilities` for the same semantics.
 	IncludePricing *bool `form:"include_pricing,omitempty" json:"include_pricing,omitempty"`
@@ -7147,6 +7503,11 @@ type UpdateAvailabilityParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7185,6 +7546,11 @@ type CreateAvailabilityRuleParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7210,11 +7576,57 @@ type ListBookingsParams struct {
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
 	Since *Since `form:"since,omitempty" json:"since,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Q Free-text search. Matches a booking id by prefix, a
@@ -7346,6 +7758,11 @@ type CreateBookingParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7358,6 +7775,62 @@ type CreateBookingParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ShowBookingParams defines parameters for ShowBooking.
+type ShowBookingParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // UpdateBookingParams defines parameters for UpdateBooking.
@@ -7384,6 +7857,11 @@ type UpdateBookingParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7422,6 +7900,11 @@ type CancelBookingParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7467,6 +7950,11 @@ type CompBookingParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7514,6 +8002,11 @@ type ResendBookingConfirmationParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7555,6 +8048,11 @@ type RefundBookingParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7593,6 +8091,11 @@ type RescheduleBookingParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7631,6 +8134,11 @@ type UpdateBookingResourcesParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7688,14 +8196,116 @@ type ListCustomersParams struct {
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
 	Since *Since `form:"since,omitempty" json:"since,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed      `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 	Email          *openapi_types.Email `form:"email,omitempty" json:"email,omitempty"`
 	Country        *string              `form:"country,omitempty" json:"country,omitempty"`
+}
+
+// ShowCustomerParams defines parameters for ShowCustomer.
+type ShowCustomerParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // ListDiscountsParams defines parameters for ListDiscounts.
@@ -7709,11 +8319,57 @@ type ListDiscountsParams struct {
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
 	Since *Since `form:"since,omitempty" json:"since,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 	Code           *string         `form:"code,omitempty" json:"code,omitempty"`
 
@@ -7758,6 +8414,11 @@ type CreateDiscountParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7798,6 +8459,11 @@ type DeleteDiscountParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7810,6 +8476,62 @@ type DeleteDiscountParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ShowDiscountParams defines parameters for ShowDiscount.
+type ShowDiscountParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // ApplyDiscountJSONBody defines parameters for ApplyDiscount.
@@ -7842,6 +8564,11 @@ type ApplyDiscountParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7885,6 +8612,11 @@ type RestoreDiscountParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7904,11 +8636,57 @@ type ListExtrasParams struct {
 	// Limit Page size (1-200, default 50)
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
@@ -7943,6 +8721,11 @@ type CreateExtraParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7981,6 +8764,11 @@ type DeleteExtraParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -7997,11 +8785,57 @@ type DeleteExtraParams struct {
 
 // ShowExtraParams defines parameters for ShowExtra.
 type ShowExtraParams struct {
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
@@ -8029,6 +8863,11 @@ type UpdateExtraParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8072,6 +8911,11 @@ type RestoreExtraParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8122,6 +8966,11 @@ type CreateAvailableGiftCertParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8160,6 +9009,11 @@ type DeleteAvailableGiftCertificateParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8198,6 +9052,11 @@ type UpdateAvailableGiftCertParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8223,11 +9082,57 @@ type ListIssuedGiftCertsParams struct {
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
 	Since *Since `form:"since,omitempty" json:"since,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Status **Narrower than `GiftCertificate.status`, deliberately.** The response
@@ -8279,6 +9184,11 @@ type IssueGiftCertParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8291,6 +9201,62 @@ type IssueGiftCertParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ShowIssuedGiftCertParams defines parameters for ShowIssuedGiftCert.
+type ShowIssuedGiftCertParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // ResendGiftCertJSONBody defines parameters for ResendGiftCert.
@@ -8325,6 +9291,11 @@ type ResendGiftCertParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8370,6 +9341,11 @@ type VoidGiftCertParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8430,6 +9406,11 @@ type UpdateGuestParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8455,6 +9436,10 @@ type ListLocationsParams struct {
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
 	Since *Since                   `form:"since,omitempty" json:"since,omitempty"`
 	Type  *ListLocationsParamsType `form:"type,omitempty" json:"type,omitempty"`
+
+	// ProductId Only the locations attached to this product: its itinerary, read in
+	// `itinerary_position` order, is the ones with a `duration_minutes`.
+	ProductId *PositiveIntegerId `form:"product_id,omitempty" json:"product_id,omitempty"`
 }
 
 // ListLocationsParamsType defines parameters for ListLocations.
@@ -8484,6 +9469,11 @@ type CreateLocationParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8522,6 +9512,11 @@ type DeleteLocationParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8560,6 +9555,11 @@ type UpdateLocationParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8598,6 +9598,11 @@ type DeleteMediaParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8623,11 +9628,57 @@ type ListPartnersParams struct {
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
 	Since *Since `form:"since,omitempty" json:"since,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Q Substring match on the partner's name or email. `%` and `_` are
@@ -8641,11 +9692,57 @@ type ListPartnersParamsPartnerType string
 
 // ShowPartnerParams defines parameters for ShowPartner.
 type ShowPartnerParams struct {
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
@@ -8654,11 +9751,57 @@ type ListPricingCategoriesParams struct {
 	// Limit Page size (1-200, default 50)
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
@@ -8690,6 +9833,11 @@ type CreatePricingCategoryParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8728,6 +9876,11 @@ type DeletePricingCategoryParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8740,6 +9893,62 @@ type DeletePricingCategoryParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ShowPricingCategoryParams defines parameters for ShowPricingCategory.
+type ShowPricingCategoryParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // UpdatePricingCategoryParams defines parameters for UpdatePricingCategory.
@@ -8766,6 +9975,11 @@ type UpdatePricingCategoryParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8804,6 +10018,11 @@ type RestorePricingCategoryParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8823,11 +10042,57 @@ type ListPricingTiersParams struct {
 	// Limit Page size (1-200, default 50)
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
@@ -8866,6 +10131,11 @@ type CreatePricingTierParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8904,6 +10174,11 @@ type DeletePricingTierParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -8920,11 +10195,57 @@ type DeletePricingTierParams struct {
 
 // ShowPricingTierParams defines parameters for ShowPricingTier.
 type ShowPricingTierParams struct {
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// AvailabilityId Overlay the per-slot override for this availability onto
@@ -8957,6 +10278,11 @@ type UpdatePricingTierParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9000,6 +10326,11 @@ type RestorePricingTierParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9019,11 +10350,57 @@ type ListProductOptionsParams struct {
 	// Limit Page size (1-200, default 50)
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
@@ -9058,6 +10435,11 @@ type CreateProductOptionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9096,6 +10478,11 @@ type DeleteProductOptionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9108,6 +10495,62 @@ type DeleteProductOptionParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ShowProductOptionParams defines parameters for ShowProductOption.
+type ShowProductOptionParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // UpdateProductOptionParams defines parameters for UpdateProductOption.
@@ -9134,6 +10577,11 @@ type UpdateProductOptionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9172,6 +10620,11 @@ type AttachResourceToProductOptionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9215,6 +10668,11 @@ type RestoreProductOptionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9253,6 +10711,11 @@ type DetachResourceFromProductOptionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9272,11 +10735,57 @@ type ListProductsParams struct {
 	// Limit Page size (1-200, default 50)
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
@@ -9332,6 +10841,11 @@ type CreateProductParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9370,6 +10884,11 @@ type CreateBookableProductParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9408,6 +10927,11 @@ type DeleteProductParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9420,6 +10944,62 @@ type DeleteProductParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ShowProductParams defines parameters for ShowProduct.
+type ShowProductParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // UpdateProductParams defines parameters for UpdateProduct.
@@ -9446,6 +11026,11 @@ type UpdateProductParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9498,6 +11083,11 @@ type DuplicateProductParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9564,6 +11154,11 @@ type UploadProductMediaParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9607,6 +11202,11 @@ type RestoreProductParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9626,11 +11226,57 @@ type ListQuestionsParams struct {
 	// Limit Page size (1-200, default 50)
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
@@ -9666,6 +11312,11 @@ type CreateQuestionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9704,6 +11355,11 @@ type DeleteQuestionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9716,6 +11372,62 @@ type DeleteQuestionParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ShowQuestionParams defines parameters for ShowQuestion.
+type ShowQuestionParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // UpdateQuestionParams defines parameters for UpdateQuestion.
@@ -9742,6 +11454,11 @@ type UpdateQuestionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9785,6 +11502,11 @@ type RestoreQuestionParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9852,11 +11574,57 @@ type ListResourcesParams struct {
 	// Limit Page size (1-200, default 50)
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
@@ -9894,6 +11662,11 @@ type CreateResourceParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9932,6 +11705,11 @@ type DeleteResourceParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -9944,6 +11722,62 @@ type DeleteResourceParams struct {
 	// real (non-dry-run) call — the dry-run is a "free" preview. If the
 	// same key is sent on two real calls, normal idempotency rules apply.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ShowResourceParams defines parameters for ShowResource.
+type ShowResourceParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
 // UpdateResourceParams defines parameters for UpdateResource.
@@ -9970,6 +11804,11 @@ type UpdateResourceParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10008,6 +11847,11 @@ type RestoreResourceParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10062,11 +11906,57 @@ type ListTransactionsParams struct {
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
 	Since *Since `form:"since,omitempty" json:"since,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Type `refund` is a row with a `refund_for`; `charge` is any other.
@@ -10080,6 +11970,62 @@ type ListTransactionsParams struct {
 
 // ListTransactionsParamsType defines parameters for ListTransactions.
 type ListTransactionsParamsType string
+
+// ShowTransactionParams defines parameters for ShowTransaction.
+type ShowTransactionParams struct {
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
+	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
+}
 
 // ListWorkflowExecutionsParams defines parameters for ListWorkflowExecutions.
 type ListWorkflowExecutionsParams struct {
@@ -10127,11 +12073,57 @@ type ListWorkflowsParams struct {
 	// Cursor Opaque cursor returned by previous page's `pagination.cursor_next`
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 
 	// Since ISO 8601 lower-bound on `updated_at`. Only offered by endpoints whose table actually carries timestamps — `questions`, `pricing-categories`, `pricing-tiers`, `guests` and `categories` have no `updated_at` column and refuse the parameter with 422 instead of returning an unfiltered page.
@@ -10166,6 +12158,11 @@ type CreateWorkflowParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10209,6 +12206,11 @@ type DestroyWorkflowParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10225,11 +12227,57 @@ type DestroyWorkflowParams struct {
 
 // ShowWorkflowParams defines parameters for ShowWorkflow.
 type ShowWorkflowParams struct {
-	// IncludeTrashed Include soft-deleted rows in the response (default false).
-	// Only applies to resources that use Laravel's `SoftDeletes` trait
-	// (products, product options, pricing tiers, extras, questions).
-	// Accepts `true false 1 0 yes no on off`, or a JSON boolean over MCP;
-	// anything else is a 422 rather than being read as false.
+	// IncludeTrashed Include soft-deleted rows in the response (default false). It applies
+	// wherever it is declared, and a soft-delete is not always an operator
+	// pressing delete — voiding a gift certificate is one. Accepts
+	// `true false 1 0 yes no on off`, or a JSON boolean over MCP; on a LIST
+	// anything else is a 422, never a silent false.
+	//
+	// **A single-object read usually does NOT refuse it**, and the operation
+	// says which kind it is. One documenting a `422` validates its whole
+	// query vocabulary and refuses `?include_trashed=maybe` by name; one
+	// documenting none validates nothing and reads that value as `false`, so
+	// the soft-deleted row it was sent for comes back `404` with nothing
+	// saying why. Of the by-id reads only `GET /pricing-tiers/{id}` and
+	// `GET /partners/{id}` document the `422`. An architecture test pins that
+	// tell in both directions, so "no 422 here" cannot quietly stop meaning
+	// "read as false here".
+	//
+	// A copy of this file at 1.70.0 or earlier says instead that the
+	// parameter "only applies to" five resources — products, product options,
+	// pricing tiers, extras, questions. That was wrong on fourteen of the
+	// nineteen operations declaring it, so prefer this copy and ignore that
+	// sentence wherever you still hold it (#9490). An architecture test now
+	// checks that every declaring operation's controller reads the key and
+	// reaches `withTrashed()`, so the rule above cannot drift back into a
+	// list. A second one checks the converse — that every controller reading
+	// the key documents it — so declared and honoured are the same set in
+	// both directions. A copy at 1.71.0 or earlier is short of the parameter
+	// on twelve single-object reads that honour it; 1.72.0 added them
+	// (#9515).
+	//
+	// **Do not infer applicability from the model.**
+	// `GET /gift-certs/available` and `GET /segments` refuse this key with
+	// `422 VALIDATION_FAILED`, naming the filters they do take, even though
+	// `AvailableGiftCertificate` and `Segment` both soft-delete. Read the
+	// operation.
+	//
+	// Two places where the deletion is a domain action rather than a delete,
+	// which is what makes this flag load-bearing rather than diagnostic:
+	//
+	// - Voiding a gift certificate sets `deleted_at`, so a voided certificate
+	//   sits outside the default scope. `GET /gift-certs/issued` reaches one
+	//   only with this flag — or with `?status=void`, which lifts the scope on
+	//   its own, because that filter's predicate (`deleted_at IS NOT NULL`)
+	//   contradicts the global scope and would otherwise answer an empty page.
+	//   A total taken with neither silently omits every voided instrument.
+	// - `Question` cascade-soft-deletes its answers, so retiring a custom
+	//   question hides every historical answer to it. On `GET /bookings/{id}`
+	//   the flag reaches the answers relation, not just the booking row.
+	//
+	// What it never does is move a number. A booking's purchased extras are
+	// read `withTrashed` unconditionally, because retiring an add-on does not
+	// unsell it and `total_amount` must not depend on a query parameter.
 	IncludeTrashed *IncludeTrashed `form:"include_trashed,omitempty" json:"include_trashed,omitempty"`
 }
 
@@ -10257,6 +12305,11 @@ type UpdateWorkflowParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10300,6 +12353,11 @@ type ActivateWorkflowParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10343,6 +12401,11 @@ type DeactivateWorkflowParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10386,6 +12449,11 @@ type RestoreWorkflowParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10424,6 +12492,11 @@ type CreateWorkflowStepParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10467,6 +12540,11 @@ type DestroyWorkflowStepParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10505,6 +12583,11 @@ type UpdateWorkflowStepParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10543,6 +12626,11 @@ type UpdateWorkflowTriggerParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10581,6 +12669,11 @@ type CreateWorkflowTriggerParams struct {
 	//   departure, a slot that filled or is closed, a guide already assigned
 	//   — so persisting one made a card approved during a busy minute
 	//   un-approvable even after the cause cleared.
+	// - on `DELETE /availabilities/{id}`, `AIRBNB_CANCELLATION_INCOMPLETE`,
+	//   and `AIRBNB_CANCELLATION_FAILED` when its `error.retriable` is
+	//   `true`. The first may follow a partial cancellation, but the same
+	//   call resumes it (it skips the guests Airbnb already cancelled); the
+	//   second changed nothing.
 	//
 	// Every other `409` describes something that will answer the same way
 	// forever (a cancelled booking stays cancelled, a departed slot stays
@@ -10603,6 +12696,9 @@ type BulkDeleteAvailabilitiesJSONRequestBody = BulkDeleteAvailabilityRequest
 
 // BulkUpdateAvailabilitiesJSONRequestBody defines body for BulkUpdateAvailabilities for application/json ContentType.
 type BulkUpdateAvailabilitiesJSONRequestBody = BulkUpdateAvailabilityRequest
+
+// DeleteAvailabilityJSONRequestBody defines body for DeleteAvailability for application/json ContentType.
+type DeleteAvailabilityJSONRequestBody DeleteAvailabilityJSONBody
 
 // UpdateAvailabilityJSONRequestBody defines body for UpdateAvailability for application/json ContentType.
 type UpdateAvailabilityJSONRequestBody = UpdateAvailabilityRequest
@@ -11415,7 +13511,7 @@ type ClientInterface interface {
 	ListAnswers(ctx context.Context, params *ListAnswersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAnswer request
-	GetAnswer(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetAnswer(ctx context.Context, id string, params *GetAnswerParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAvailabilities request
 	ListAvailabilities(ctx context.Context, params *ListAvailabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11435,8 +13531,10 @@ type ClientInterface interface {
 
 	BulkUpdateAvailabilities(ctx context.Context, params *BulkUpdateAvailabilitiesParams, body BulkUpdateAvailabilitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DeleteAvailability request
-	DeleteAvailability(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// DeleteAvailabilityWithBody request with any body
+	DeleteAvailabilityWithBody(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	DeleteAvailability(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, body DeleteAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowAvailability request
 	ShowAvailability(ctx context.Context, id IdPath, params *ShowAvailabilityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11460,7 +13558,7 @@ type ClientInterface interface {
 	CreateBooking(ctx context.Context, params *CreateBookingParams, body CreateBookingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowBooking request
-	ShowBooking(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowBooking(ctx context.Context, id IdPath, params *ShowBookingParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateBookingWithBody request with any body
 	UpdateBookingWithBody(ctx context.Context, id IdPath, params *UpdateBookingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11519,7 +13617,7 @@ type ClientInterface interface {
 	ListCustomers(ctx context.Context, params *ListCustomersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowCustomer request
-	ShowCustomer(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowCustomer(ctx context.Context, id IdPath, params *ShowCustomerParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDiscounts request
 	ListDiscounts(ctx context.Context, params *ListDiscountsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11533,7 +13631,7 @@ type ClientInterface interface {
 	DeleteDiscount(ctx context.Context, id IdPath, params *DeleteDiscountParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowDiscount request
-	ShowDiscount(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowDiscount(ctx context.Context, id IdPath, params *ShowDiscountParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ApplyDiscountWithBody request with any body
 	ApplyDiscountWithBody(ctx context.Context, id IdPath, params *ApplyDiscountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11597,7 +13695,7 @@ type ClientInterface interface {
 	IssueGiftCert(ctx context.Context, params *IssueGiftCertParams, body IssueGiftCertJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowIssuedGiftCert request
-	ShowIssuedGiftCert(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowIssuedGiftCert(ctx context.Context, id IdPath, params *ShowIssuedGiftCertParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ResendGiftCertWithBody request with any body
 	ResendGiftCertWithBody(ctx context.Context, id IdPath, params *ResendGiftCertParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11663,7 +13761,7 @@ type ClientInterface interface {
 	DeletePricingCategory(ctx context.Context, id IdPath, params *DeletePricingCategoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowPricingCategory request
-	ShowPricingCategory(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowPricingCategory(ctx context.Context, id IdPath, params *ShowPricingCategoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdatePricingCategoryWithBody request with any body
 	UpdatePricingCategoryWithBody(ctx context.Context, id IdPath, params *UpdatePricingCategoryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11709,7 +13807,7 @@ type ClientInterface interface {
 	DeleteProductOption(ctx context.Context, id IdPath, params *DeleteProductOptionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowProductOption request
-	ShowProductOption(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowProductOption(ctx context.Context, id IdPath, params *ShowProductOptionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateProductOptionWithBody request with any body
 	UpdateProductOptionWithBody(ctx context.Context, id IdPath, params *UpdateProductOptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11746,7 +13844,7 @@ type ClientInterface interface {
 	DeleteProduct(ctx context.Context, id IdPath, params *DeleteProductParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowProduct request
-	ShowProduct(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowProduct(ctx context.Context, id IdPath, params *ShowProductParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateProductWithBody request with any body
 	UpdateProductWithBody(ctx context.Context, id IdPath, params *UpdateProductParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11781,7 +13879,7 @@ type ClientInterface interface {
 	DeleteQuestion(ctx context.Context, id IdPath, params *DeleteQuestionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowQuestion request
-	ShowQuestion(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowQuestion(ctx context.Context, id IdPath, params *ShowQuestionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateQuestionWithBody request with any body
 	UpdateQuestionWithBody(ctx context.Context, id IdPath, params *UpdateQuestionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11808,7 +13906,7 @@ type ClientInterface interface {
 	DeleteResource(ctx context.Context, id IdPath, params *DeleteResourceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowResource request
-	ShowResource(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowResource(ctx context.Context, id IdPath, params *ShowResourceParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateResourceWithBody request with any body
 	UpdateResourceWithBody(ctx context.Context, id IdPath, params *UpdateResourceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11839,7 +13937,7 @@ type ClientInterface interface {
 	ListTransactions(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ShowTransaction request
-	ShowTransaction(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ShowTransaction(ctx context.Context, id IdPath, params *ShowTransactionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Whoami request
 	Whoami(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11930,8 +14028,8 @@ func (c *Client) ListAnswers(ctx context.Context, params *ListAnswersParams, req
 	return c.Client.Do(req)
 }
 
-func (c *Client) GetAnswer(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetAnswerRequest(c.Server, id)
+func (c *Client) GetAnswer(ctx context.Context, id string, params *GetAnswerParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAnswerRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12026,8 +14124,20 @@ func (c *Client) BulkUpdateAvailabilities(ctx context.Context, params *BulkUpdat
 	return c.Client.Do(req)
 }
 
-func (c *Client) DeleteAvailability(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteAvailabilityRequest(c.Server, id, params)
+func (c *Client) DeleteAvailabilityWithBody(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAvailabilityRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) DeleteAvailability(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, body DeleteAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAvailabilityRequest(c.Server, id, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12134,8 +14244,8 @@ func (c *Client) CreateBooking(ctx context.Context, params *CreateBookingParams,
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowBooking(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowBookingRequest(c.Server, id)
+func (c *Client) ShowBooking(ctx context.Context, id IdPath, params *ShowBookingParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowBookingRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12398,8 +14508,8 @@ func (c *Client) ListCustomers(ctx context.Context, params *ListCustomersParams,
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowCustomer(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowCustomerRequest(c.Server, id)
+func (c *Client) ShowCustomer(ctx context.Context, id IdPath, params *ShowCustomerParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowCustomerRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12458,8 +14568,8 @@ func (c *Client) DeleteDiscount(ctx context.Context, id IdPath, params *DeleteDi
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowDiscount(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowDiscountRequest(c.Server, id)
+func (c *Client) ShowDiscount(ctx context.Context, id IdPath, params *ShowDiscountParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowDiscountRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12746,8 +14856,8 @@ func (c *Client) IssueGiftCert(ctx context.Context, params *IssueGiftCertParams,
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowIssuedGiftCert(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowIssuedGiftCertRequest(c.Server, id)
+func (c *Client) ShowIssuedGiftCert(ctx context.Context, id IdPath, params *ShowIssuedGiftCertParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowIssuedGiftCertRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13034,8 +15144,8 @@ func (c *Client) DeletePricingCategory(ctx context.Context, id IdPath, params *D
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowPricingCategory(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowPricingCategoryRequest(c.Server, id)
+func (c *Client) ShowPricingCategory(ctx context.Context, id IdPath, params *ShowPricingCategoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowPricingCategoryRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13238,8 +15348,8 @@ func (c *Client) DeleteProductOption(ctx context.Context, id IdPath, params *Del
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowProductOption(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowProductOptionRequest(c.Server, id)
+func (c *Client) ShowProductOption(ctx context.Context, id IdPath, params *ShowProductOptionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowProductOptionRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13406,8 +15516,8 @@ func (c *Client) DeleteProduct(ctx context.Context, id IdPath, params *DeletePro
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowProduct(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowProductRequest(c.Server, id)
+func (c *Client) ShowProduct(ctx context.Context, id IdPath, params *ShowProductParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowProductRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13562,8 +15672,8 @@ func (c *Client) DeleteQuestion(ctx context.Context, id IdPath, params *DeleteQu
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowQuestion(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowQuestionRequest(c.Server, id)
+func (c *Client) ShowQuestion(ctx context.Context, id IdPath, params *ShowQuestionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowQuestionRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13682,8 +15792,8 @@ func (c *Client) DeleteResource(ctx context.Context, id IdPath, params *DeleteRe
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowResource(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowResourceRequest(c.Server, id)
+func (c *Client) ShowResource(ctx context.Context, id IdPath, params *ShowResourceParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowResourceRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13814,8 +15924,8 @@ func (c *Client) ListTransactions(ctx context.Context, params *ListTransactionsP
 	return c.Client.Do(req)
 }
 
-func (c *Client) ShowTransaction(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewShowTransactionRequest(c.Server, id)
+func (c *Client) ShowTransaction(ctx context.Context, id IdPath, params *ShowTransactionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewShowTransactionRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -14368,7 +16478,7 @@ func NewListAnswersRequest(server string, params *ListAnswersParams) (*http.Requ
 }
 
 // NewGetAnswerRequest generates requests for GetAnswer
-func NewGetAnswerRequest(server string, id string) (*http.Request, error) {
+func NewGetAnswerRequest(server string, id string, params *GetAnswerParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -14391,6 +16501,28 @@ func NewGetAnswerRequest(server string, id string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -14759,8 +16891,19 @@ func NewBulkUpdateAvailabilitiesRequestWithBody(server string, params *BulkUpdat
 	return req, nil
 }
 
-// NewDeleteAvailabilityRequest generates requests for DeleteAvailability
-func NewDeleteAvailabilityRequest(server string, id IdPath, params *DeleteAvailabilityParams) (*http.Request, error) {
+// NewDeleteAvailabilityRequest calls the generic DeleteAvailability builder with application/json body
+func NewDeleteAvailabilityRequest(server string, id IdPath, params *DeleteAvailabilityParams, body DeleteAvailabilityJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDeleteAvailabilityRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewDeleteAvailabilityRequestWithBody generates requests for DeleteAvailability with any type of body
+func NewDeleteAvailabilityRequestWithBody(server string, id IdPath, params *DeleteAvailabilityParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -14785,10 +16928,12 @@ func NewDeleteAvailabilityRequest(server string, id IdPath, params *DeleteAvaila
 		return nil, err
 	}
 
-	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	req, err := http.NewRequest("DELETE", queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	if params != nil {
 
@@ -14836,6 +16981,22 @@ func NewShowAvailabilityRequest(server string, id IdPath, params *ShowAvailabili
 
 	if params != nil {
 		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
 
 		if params.IncludePricing != nil {
 
@@ -15374,7 +17535,7 @@ func NewCreateBookingRequestWithBody(server string, params *CreateBookingParams,
 }
 
 // NewShowBookingRequest generates requests for ShowBooking
-func NewShowBookingRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowBookingRequest(server string, id IdPath, params *ShowBookingParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -15397,6 +17558,28 @@ func NewShowBookingRequest(server string, id IdPath) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -16276,7 +18459,7 @@ func NewListCustomersRequest(server string, params *ListCustomersParams) (*http.
 }
 
 // NewShowCustomerRequest generates requests for ShowCustomer
-func NewShowCustomerRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowCustomerRequest(server string, id IdPath, params *ShowCustomerParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -16299,6 +18482,28 @@ func NewShowCustomerRequest(server string, id IdPath) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -16597,7 +18802,7 @@ func NewDeleteDiscountRequest(server string, id IdPath, params *DeleteDiscountPa
 }
 
 // NewShowDiscountRequest generates requests for ShowDiscount
-func NewShowDiscountRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowDiscountRequest(server string, id IdPath, params *ShowDiscountParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -16620,6 +18825,28 @@ func NewShowDiscountRequest(server string, id IdPath) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -17633,7 +19860,7 @@ func NewIssueGiftCertRequestWithBody(server string, params *IssueGiftCertParams,
 }
 
 // NewShowIssuedGiftCertRequest generates requests for ShowIssuedGiftCert
-func NewShowIssuedGiftCertRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowIssuedGiftCertRequest(server string, id IdPath, params *ShowIssuedGiftCertParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -17656,6 +19883,28 @@ func NewShowIssuedGiftCertRequest(server string, id IdPath) (*http.Request, erro
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -18072,6 +20321,22 @@ func NewListLocationsRequest(server string, params *ListLocationsParams) (*http.
 		if params.Type != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "type", *params.Type, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.ProductId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "product_id", *params.ProductId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "", Format: ""}); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -18766,7 +21031,7 @@ func NewDeletePricingCategoryRequest(server string, id IdPath, params *DeletePri
 }
 
 // NewShowPricingCategoryRequest generates requests for ShowPricingCategory
-func NewShowPricingCategoryRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowPricingCategoryRequest(server string, id IdPath, params *ShowPricingCategoryParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -18789,6 +21054,28 @@ func NewShowPricingCategoryRequest(server string, id IdPath) (*http.Request, err
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -19541,7 +21828,7 @@ func NewDeleteProductOptionRequest(server string, id IdPath, params *DeleteProdu
 }
 
 // NewShowProductOptionRequest generates requests for ShowProductOption
-func NewShowProductOptionRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowProductOptionRequest(server string, id IdPath, params *ShowProductOptionParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -19564,6 +21851,28 @@ func NewShowProductOptionRequest(server string, id IdPath) (*http.Request, error
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -20121,7 +22430,7 @@ func NewDeleteProductRequest(server string, id IdPath, params *DeleteProductPara
 }
 
 // NewShowProductRequest generates requests for ShowProduct
-func NewShowProductRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowProductRequest(server string, id IdPath, params *ShowProductParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -20144,6 +22453,28 @@ func NewShowProductRequest(server string, id IdPath) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -20697,7 +23028,7 @@ func NewDeleteQuestionRequest(server string, id IdPath, params *DeleteQuestionPa
 }
 
 // NewShowQuestionRequest generates requests for ShowQuestion
-func NewShowQuestionRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowQuestionRequest(server string, id IdPath, params *ShowQuestionParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -20720,6 +23051,28 @@ func NewShowQuestionRequest(server string, id IdPath) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -21213,7 +23566,7 @@ func NewDeleteResourceRequest(server string, id IdPath, params *DeleteResourcePa
 }
 
 // NewShowResourceRequest generates requests for ShowResource
-func NewShowResourceRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowResourceRequest(server string, id IdPath, params *ShowResourceParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -21236,6 +23589,28 @@ func NewShowResourceRequest(server string, id IdPath) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -21789,7 +24164,7 @@ func NewListTransactionsRequest(server string, params *ListTransactionsParams) (
 }
 
 // NewShowTransactionRequest generates requests for ShowTransaction
-func NewShowTransactionRequest(server string, id IdPath) (*http.Request, error) {
+func NewShowTransactionRequest(server string, id IdPath, params *ShowTransactionParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -21812,6 +24187,28 @@ func NewShowTransactionRequest(server string, id IdPath) (*http.Request, error) 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.IncludeTrashed != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include_trashed", *params.IncludeTrashed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -23070,7 +25467,7 @@ type ClientWithResponsesInterface interface {
 	ListAnswersWithResponse(ctx context.Context, params *ListAnswersParams, reqEditors ...RequestEditorFn) (*ListAnswersResponse, error)
 
 	// GetAnswerWithResponse request
-	GetAnswerWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAnswerResponse, error)
+	GetAnswerWithResponse(ctx context.Context, id string, params *GetAnswerParams, reqEditors ...RequestEditorFn) (*GetAnswerResponse, error)
 
 	// ListAvailabilitiesWithResponse request
 	ListAvailabilitiesWithResponse(ctx context.Context, params *ListAvailabilitiesParams, reqEditors ...RequestEditorFn) (*ListAvailabilitiesResponse, error)
@@ -23090,8 +25487,10 @@ type ClientWithResponsesInterface interface {
 
 	BulkUpdateAvailabilitiesWithResponse(ctx context.Context, params *BulkUpdateAvailabilitiesParams, body BulkUpdateAvailabilitiesJSONRequestBody, reqEditors ...RequestEditorFn) (*BulkUpdateAvailabilitiesResponse, error)
 
-	// DeleteAvailabilityWithResponse request
-	DeleteAvailabilityWithResponse(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, reqEditors ...RequestEditorFn) (*DeleteAvailabilityResponse, error)
+	// DeleteAvailabilityWithBodyWithResponse request with any body
+	DeleteAvailabilityWithBodyWithResponse(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeleteAvailabilityResponse, error)
+
+	DeleteAvailabilityWithResponse(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, body DeleteAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*DeleteAvailabilityResponse, error)
 
 	// ShowAvailabilityWithResponse request
 	ShowAvailabilityWithResponse(ctx context.Context, id IdPath, params *ShowAvailabilityParams, reqEditors ...RequestEditorFn) (*ShowAvailabilityResponse, error)
@@ -23115,7 +25514,7 @@ type ClientWithResponsesInterface interface {
 	CreateBookingWithResponse(ctx context.Context, params *CreateBookingParams, body CreateBookingJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBookingResponse, error)
 
 	// ShowBookingWithResponse request
-	ShowBookingWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowBookingResponse, error)
+	ShowBookingWithResponse(ctx context.Context, id IdPath, params *ShowBookingParams, reqEditors ...RequestEditorFn) (*ShowBookingResponse, error)
 
 	// UpdateBookingWithBodyWithResponse request with any body
 	UpdateBookingWithBodyWithResponse(ctx context.Context, id IdPath, params *UpdateBookingParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateBookingResponse, error)
@@ -23174,7 +25573,7 @@ type ClientWithResponsesInterface interface {
 	ListCustomersWithResponse(ctx context.Context, params *ListCustomersParams, reqEditors ...RequestEditorFn) (*ListCustomersResponse, error)
 
 	// ShowCustomerWithResponse request
-	ShowCustomerWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowCustomerResponse, error)
+	ShowCustomerWithResponse(ctx context.Context, id IdPath, params *ShowCustomerParams, reqEditors ...RequestEditorFn) (*ShowCustomerResponse, error)
 
 	// ListDiscountsWithResponse request
 	ListDiscountsWithResponse(ctx context.Context, params *ListDiscountsParams, reqEditors ...RequestEditorFn) (*ListDiscountsResponse, error)
@@ -23188,7 +25587,7 @@ type ClientWithResponsesInterface interface {
 	DeleteDiscountWithResponse(ctx context.Context, id IdPath, params *DeleteDiscountParams, reqEditors ...RequestEditorFn) (*DeleteDiscountResponse, error)
 
 	// ShowDiscountWithResponse request
-	ShowDiscountWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowDiscountResponse, error)
+	ShowDiscountWithResponse(ctx context.Context, id IdPath, params *ShowDiscountParams, reqEditors ...RequestEditorFn) (*ShowDiscountResponse, error)
 
 	// ApplyDiscountWithBodyWithResponse request with any body
 	ApplyDiscountWithBodyWithResponse(ctx context.Context, id IdPath, params *ApplyDiscountParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyDiscountResponse, error)
@@ -23252,7 +25651,7 @@ type ClientWithResponsesInterface interface {
 	IssueGiftCertWithResponse(ctx context.Context, params *IssueGiftCertParams, body IssueGiftCertJSONRequestBody, reqEditors ...RequestEditorFn) (*IssueGiftCertResponse, error)
 
 	// ShowIssuedGiftCertWithResponse request
-	ShowIssuedGiftCertWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowIssuedGiftCertResponse, error)
+	ShowIssuedGiftCertWithResponse(ctx context.Context, id IdPath, params *ShowIssuedGiftCertParams, reqEditors ...RequestEditorFn) (*ShowIssuedGiftCertResponse, error)
 
 	// ResendGiftCertWithBodyWithResponse request with any body
 	ResendGiftCertWithBodyWithResponse(ctx context.Context, id IdPath, params *ResendGiftCertParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResendGiftCertResponse, error)
@@ -23318,7 +25717,7 @@ type ClientWithResponsesInterface interface {
 	DeletePricingCategoryWithResponse(ctx context.Context, id IdPath, params *DeletePricingCategoryParams, reqEditors ...RequestEditorFn) (*DeletePricingCategoryResponse, error)
 
 	// ShowPricingCategoryWithResponse request
-	ShowPricingCategoryWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowPricingCategoryResponse, error)
+	ShowPricingCategoryWithResponse(ctx context.Context, id IdPath, params *ShowPricingCategoryParams, reqEditors ...RequestEditorFn) (*ShowPricingCategoryResponse, error)
 
 	// UpdatePricingCategoryWithBodyWithResponse request with any body
 	UpdatePricingCategoryWithBodyWithResponse(ctx context.Context, id IdPath, params *UpdatePricingCategoryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdatePricingCategoryResponse, error)
@@ -23364,7 +25763,7 @@ type ClientWithResponsesInterface interface {
 	DeleteProductOptionWithResponse(ctx context.Context, id IdPath, params *DeleteProductOptionParams, reqEditors ...RequestEditorFn) (*DeleteProductOptionResponse, error)
 
 	// ShowProductOptionWithResponse request
-	ShowProductOptionWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowProductOptionResponse, error)
+	ShowProductOptionWithResponse(ctx context.Context, id IdPath, params *ShowProductOptionParams, reqEditors ...RequestEditorFn) (*ShowProductOptionResponse, error)
 
 	// UpdateProductOptionWithBodyWithResponse request with any body
 	UpdateProductOptionWithBodyWithResponse(ctx context.Context, id IdPath, params *UpdateProductOptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProductOptionResponse, error)
@@ -23401,7 +25800,7 @@ type ClientWithResponsesInterface interface {
 	DeleteProductWithResponse(ctx context.Context, id IdPath, params *DeleteProductParams, reqEditors ...RequestEditorFn) (*DeleteProductResponse, error)
 
 	// ShowProductWithResponse request
-	ShowProductWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowProductResponse, error)
+	ShowProductWithResponse(ctx context.Context, id IdPath, params *ShowProductParams, reqEditors ...RequestEditorFn) (*ShowProductResponse, error)
 
 	// UpdateProductWithBodyWithResponse request with any body
 	UpdateProductWithBodyWithResponse(ctx context.Context, id IdPath, params *UpdateProductParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProductResponse, error)
@@ -23436,7 +25835,7 @@ type ClientWithResponsesInterface interface {
 	DeleteQuestionWithResponse(ctx context.Context, id IdPath, params *DeleteQuestionParams, reqEditors ...RequestEditorFn) (*DeleteQuestionResponse, error)
 
 	// ShowQuestionWithResponse request
-	ShowQuestionWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowQuestionResponse, error)
+	ShowQuestionWithResponse(ctx context.Context, id IdPath, params *ShowQuestionParams, reqEditors ...RequestEditorFn) (*ShowQuestionResponse, error)
 
 	// UpdateQuestionWithBodyWithResponse request with any body
 	UpdateQuestionWithBodyWithResponse(ctx context.Context, id IdPath, params *UpdateQuestionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateQuestionResponse, error)
@@ -23463,7 +25862,7 @@ type ClientWithResponsesInterface interface {
 	DeleteResourceWithResponse(ctx context.Context, id IdPath, params *DeleteResourceParams, reqEditors ...RequestEditorFn) (*DeleteResourceResponse, error)
 
 	// ShowResourceWithResponse request
-	ShowResourceWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowResourceResponse, error)
+	ShowResourceWithResponse(ctx context.Context, id IdPath, params *ShowResourceParams, reqEditors ...RequestEditorFn) (*ShowResourceResponse, error)
 
 	// UpdateResourceWithBodyWithResponse request with any body
 	UpdateResourceWithBodyWithResponse(ctx context.Context, id IdPath, params *UpdateResourceParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateResourceResponse, error)
@@ -23494,7 +25893,7 @@ type ClientWithResponsesInterface interface {
 	ListTransactionsWithResponse(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*ListTransactionsResponse, error)
 
 	// ShowTransactionWithResponse request
-	ShowTransactionWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowTransactionResponse, error)
+	ShowTransactionWithResponse(ctx context.Context, id IdPath, params *ShowTransactionParams, reqEditors ...RequestEditorFn) (*ShowTransactionResponse, error)
 
 	// WhoamiWithResponse request
 	WhoamiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*WhoamiResponse, error)
@@ -23778,7 +26177,7 @@ type BulkDeleteAvailabilitiesResponse struct {
 	}
 	JSON401 *Unauthenticated
 	JSON409 *ErrorEnvelope
-	JSON422 *ValidationError
+	JSON422 *ErrorEnvelope
 }
 type BulkDeleteAvailabilities200DataSideEffectsType string
 type BulkDeleteAvailabilities200DataStatus string
@@ -23926,15 +26325,35 @@ type DeleteAvailabilityResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *struct {
-		// Data Common shape for mutation responses (and dry-run previews)
-		Data       MutationResult `json:"data"`
-		Meta       Meta           `json:"meta"`
-		Pagination *Pagination    `json:"pagination,omitempty"`
+		Data struct {
+			// AirbnbGuests Present only when the departure holds Airbnb bookings.
+			AirbnbGuests *[]AirbnbGuest `json:"airbnb_guests,omitempty"`
+
+			// Diff Before/after summary (always present on dry-run, optional on commit)
+			Diff *struct {
+				After  *map[string]interface{} `json:"after,omitempty"`
+				Before *map[string]interface{} `json:"before,omitempty"`
+			} `json:"diff,omitempty"`
+
+			// SideEffects List of jobs/mails/Stripe calls that ran (or would run on dry-run)
+			SideEffects *[]struct {
+				Identifier     *string                                   `json:"identifier,omitempty"`
+				PayloadSummary *string                                   `json:"payload_summary,omitempty"`
+				Type           *DeleteAvailability200DataSideEffectsType `json:"type,omitempty"`
+			} `json:"side_effects,omitempty"`
+
+			// WouldApply True only when the request was a dry-run
+			WouldApply *bool `json:"would_apply,omitempty"`
+		} `json:"data"`
+		Meta       Meta        `json:"meta"`
+		Pagination *Pagination `json:"pagination,omitempty"`
 	}
 	JSON401 *Unauthenticated
 	JSON404 *NotFound
 	JSON409 *ErrorEnvelope
+	JSON422 *ErrorEnvelope
 }
+type DeleteAvailability200DataSideEffectsType string
 
 // Status returns HTTPResponse.Status
 func (r DeleteAvailabilityResponse) Status() string {
@@ -24404,7 +26823,7 @@ type CompBookingResponse struct {
 	}
 	JSON401 *Unauthenticated
 	JSON404 *NotFound
-	JSON409 *IdempotencyConflict
+	JSON409 *ErrorEnvelope
 }
 
 // Status returns HTTPResponse.Status
@@ -25745,6 +28164,7 @@ type CreateLocationResponse struct {
 		Pagination *Pagination `json:"pagination,omitempty"`
 	}
 	JSON401 *Unauthenticated
+	JSON403 *Forbidden
 	JSON409 *IdempotencyConflict
 	JSON422 *ValidationError
 }
@@ -25770,6 +28190,7 @@ type DeleteLocationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON401      *Unauthenticated
+	JSON403      *Forbidden
 	JSON404      *NotFound
 	JSON409      *ErrorEnvelope
 }
@@ -25838,7 +28259,9 @@ type UpdateLocationResponse struct {
 		Pagination *Pagination    `json:"pagination,omitempty"`
 	}
 	JSON401 *Unauthenticated
+	JSON403 *Forbidden
 	JSON404 *NotFound
+	JSON422 *ValidationError
 }
 
 // Status returns HTTPResponse.Status
@@ -26477,6 +28900,7 @@ type DeleteProductOptionResponse struct {
 	JSON401      *Unauthenticated
 	JSON404      *NotFound
 	JSON409      *IdempotencyConflictOrProductBeingDuplicated
+	JSON422      *ErrorEnvelope
 }
 
 // Status returns HTTPResponse.Status
@@ -26871,6 +29295,7 @@ type DeleteProductResponse struct {
 	JSON401      *Unauthenticated
 	JSON404      *NotFound
 	JSON409      *IdempotencyConflictOrProductBeingDuplicated
+	JSON422      *ErrorEnvelope
 }
 
 // Status returns HTTPResponse.Status
@@ -28387,8 +30812,8 @@ func (c *ClientWithResponses) ListAnswersWithResponse(ctx context.Context, param
 }
 
 // GetAnswerWithResponse request returning *GetAnswerResponse
-func (c *ClientWithResponses) GetAnswerWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetAnswerResponse, error) {
-	rsp, err := c.GetAnswer(ctx, id, reqEditors...)
+func (c *ClientWithResponses) GetAnswerWithResponse(ctx context.Context, id string, params *GetAnswerParams, reqEditors ...RequestEditorFn) (*GetAnswerResponse, error) {
+	rsp, err := c.GetAnswer(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -28455,9 +30880,17 @@ func (c *ClientWithResponses) BulkUpdateAvailabilitiesWithResponse(ctx context.C
 	return ParseBulkUpdateAvailabilitiesResponse(rsp)
 }
 
-// DeleteAvailabilityWithResponse request returning *DeleteAvailabilityResponse
-func (c *ClientWithResponses) DeleteAvailabilityWithResponse(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, reqEditors ...RequestEditorFn) (*DeleteAvailabilityResponse, error) {
-	rsp, err := c.DeleteAvailability(ctx, id, params, reqEditors...)
+// DeleteAvailabilityWithBodyWithResponse request with arbitrary body returning *DeleteAvailabilityResponse
+func (c *ClientWithResponses) DeleteAvailabilityWithBodyWithResponse(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeleteAvailabilityResponse, error) {
+	rsp, err := c.DeleteAvailabilityWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAvailabilityResponse(rsp)
+}
+
+func (c *ClientWithResponses) DeleteAvailabilityWithResponse(ctx context.Context, id IdPath, params *DeleteAvailabilityParams, body DeleteAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*DeleteAvailabilityResponse, error) {
+	rsp, err := c.DeleteAvailability(ctx, id, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -28534,8 +30967,8 @@ func (c *ClientWithResponses) CreateBookingWithResponse(ctx context.Context, par
 }
 
 // ShowBookingWithResponse request returning *ShowBookingResponse
-func (c *ClientWithResponses) ShowBookingWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowBookingResponse, error) {
-	rsp, err := c.ShowBooking(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowBookingWithResponse(ctx context.Context, id IdPath, params *ShowBookingParams, reqEditors ...RequestEditorFn) (*ShowBookingResponse, error) {
+	rsp, err := c.ShowBooking(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -28725,8 +31158,8 @@ func (c *ClientWithResponses) ListCustomersWithResponse(ctx context.Context, par
 }
 
 // ShowCustomerWithResponse request returning *ShowCustomerResponse
-func (c *ClientWithResponses) ShowCustomerWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowCustomerResponse, error) {
-	rsp, err := c.ShowCustomer(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowCustomerWithResponse(ctx context.Context, id IdPath, params *ShowCustomerParams, reqEditors ...RequestEditorFn) (*ShowCustomerResponse, error) {
+	rsp, err := c.ShowCustomer(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -28769,8 +31202,8 @@ func (c *ClientWithResponses) DeleteDiscountWithResponse(ctx context.Context, id
 }
 
 // ShowDiscountWithResponse request returning *ShowDiscountResponse
-func (c *ClientWithResponses) ShowDiscountWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowDiscountResponse, error) {
-	rsp, err := c.ShowDiscount(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowDiscountWithResponse(ctx context.Context, id IdPath, params *ShowDiscountParams, reqEditors ...RequestEditorFn) (*ShowDiscountResponse, error) {
+	rsp, err := c.ShowDiscount(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -28977,8 +31410,8 @@ func (c *ClientWithResponses) IssueGiftCertWithResponse(ctx context.Context, par
 }
 
 // ShowIssuedGiftCertWithResponse request returning *ShowIssuedGiftCertResponse
-func (c *ClientWithResponses) ShowIssuedGiftCertWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowIssuedGiftCertResponse, error) {
-	rsp, err := c.ShowIssuedGiftCert(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowIssuedGiftCertWithResponse(ctx context.Context, id IdPath, params *ShowIssuedGiftCertParams, reqEditors ...RequestEditorFn) (*ShowIssuedGiftCertResponse, error) {
+	rsp, err := c.ShowIssuedGiftCert(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -29187,8 +31620,8 @@ func (c *ClientWithResponses) DeletePricingCategoryWithResponse(ctx context.Cont
 }
 
 // ShowPricingCategoryWithResponse request returning *ShowPricingCategoryResponse
-func (c *ClientWithResponses) ShowPricingCategoryWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowPricingCategoryResponse, error) {
-	rsp, err := c.ShowPricingCategory(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowPricingCategoryWithResponse(ctx context.Context, id IdPath, params *ShowPricingCategoryParams, reqEditors ...RequestEditorFn) (*ShowPricingCategoryResponse, error) {
+	rsp, err := c.ShowPricingCategory(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -29335,8 +31768,8 @@ func (c *ClientWithResponses) DeleteProductOptionWithResponse(ctx context.Contex
 }
 
 // ShowProductOptionWithResponse request returning *ShowProductOptionResponse
-func (c *ClientWithResponses) ShowProductOptionWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowProductOptionResponse, error) {
-	rsp, err := c.ShowProductOption(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowProductOptionWithResponse(ctx context.Context, id IdPath, params *ShowProductOptionParams, reqEditors ...RequestEditorFn) (*ShowProductOptionResponse, error) {
+	rsp, err := c.ShowProductOption(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -29456,8 +31889,8 @@ func (c *ClientWithResponses) DeleteProductWithResponse(ctx context.Context, id 
 }
 
 // ShowProductWithResponse request returning *ShowProductResponse
-func (c *ClientWithResponses) ShowProductWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowProductResponse, error) {
-	rsp, err := c.ShowProduct(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowProductWithResponse(ctx context.Context, id IdPath, params *ShowProductParams, reqEditors ...RequestEditorFn) (*ShowProductResponse, error) {
+	rsp, err := c.ShowProduct(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -29569,8 +32002,8 @@ func (c *ClientWithResponses) DeleteQuestionWithResponse(ctx context.Context, id
 }
 
 // ShowQuestionWithResponse request returning *ShowQuestionResponse
-func (c *ClientWithResponses) ShowQuestionWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowQuestionResponse, error) {
-	rsp, err := c.ShowQuestion(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowQuestionWithResponse(ctx context.Context, id IdPath, params *ShowQuestionParams, reqEditors ...RequestEditorFn) (*ShowQuestionResponse, error) {
+	rsp, err := c.ShowQuestion(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -29656,8 +32089,8 @@ func (c *ClientWithResponses) DeleteResourceWithResponse(ctx context.Context, id
 }
 
 // ShowResourceWithResponse request returning *ShowResourceResponse
-func (c *ClientWithResponses) ShowResourceWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowResourceResponse, error) {
-	rsp, err := c.ShowResource(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowResourceWithResponse(ctx context.Context, id IdPath, params *ShowResourceParams, reqEditors ...RequestEditorFn) (*ShowResourceResponse, error) {
+	rsp, err := c.ShowResource(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -29753,8 +32186,8 @@ func (c *ClientWithResponses) ListTransactionsWithResponse(ctx context.Context, 
 }
 
 // ShowTransactionWithResponse request returning *ShowTransactionResponse
-func (c *ClientWithResponses) ShowTransactionWithResponse(ctx context.Context, id IdPath, reqEditors ...RequestEditorFn) (*ShowTransactionResponse, error) {
-	rsp, err := c.ShowTransaction(ctx, id, reqEditors...)
+func (c *ClientWithResponses) ShowTransactionWithResponse(ctx context.Context, id IdPath, params *ShowTransactionParams, reqEditors ...RequestEditorFn) (*ShowTransactionResponse, error) {
+	rsp, err := c.ShowTransaction(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -30314,7 +32747,7 @@ func ParseBulkDeleteAvailabilitiesResponse(rsp *http.Response) (*BulkDeleteAvail
 		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest ValidationError
+		var dest ErrorEnvelope
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -30488,10 +32921,28 @@ func ParseDeleteAvailabilityResponse(rsp *http.Response) (*DeleteAvailabilityRes
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// Data Common shape for mutation responses (and dry-run previews)
-			Data       MutationResult `json:"data"`
-			Meta       Meta           `json:"meta"`
-			Pagination *Pagination    `json:"pagination,omitempty"`
+			Data struct {
+				// AirbnbGuests Present only when the departure holds Airbnb bookings.
+				AirbnbGuests *[]AirbnbGuest `json:"airbnb_guests,omitempty"`
+
+				// Diff Before/after summary (always present on dry-run, optional on commit)
+				Diff *struct {
+					After  *map[string]interface{} `json:"after,omitempty"`
+					Before *map[string]interface{} `json:"before,omitempty"`
+				} `json:"diff,omitempty"`
+
+				// SideEffects List of jobs/mails/Stripe calls that ran (or would run on dry-run)
+				SideEffects *[]struct {
+					Identifier     *string                                   `json:"identifier,omitempty"`
+					PayloadSummary *string                                   `json:"payload_summary,omitempty"`
+					Type           *DeleteAvailability200DataSideEffectsType `json:"type,omitempty"`
+				} `json:"side_effects,omitempty"`
+
+				// WouldApply True only when the request was a dry-run
+				WouldApply *bool `json:"would_apply,omitempty"`
+			} `json:"data"`
+			Meta       Meta        `json:"meta"`
+			Pagination *Pagination `json:"pagination,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -30518,6 +32969,13 @@ func ParseDeleteAvailabilityResponse(rsp *http.Response) (*DeleteAvailabilityRes
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
 
 	}
 
@@ -31217,7 +33675,7 @@ func ParseCompBookingResponse(rsp *http.Response) (*CompBookingResponse, error) 
 		response.JSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest IdempotencyConflict
+		var dest ErrorEnvelope
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -33311,6 +35769,13 @@ func ParseCreateLocationResponse(rsp *http.Response) (*CreateLocationResponse, e
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest IdempotencyConflict
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33350,6 +35815,13 @@ func ParseDeleteLocationResponse(rsp *http.Response) (*DeleteLocationResponse, e
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -33457,12 +35929,26 @@ func ParseUpdateLocationResponse(rsp *http.Response) (*UpdateLocationResponse, e
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
 
 	}
 
@@ -34481,6 +36967,13 @@ func ParseDeleteProductOptionResponse(rsp *http.Response) (*DeleteProductOptionR
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
 	}
 
 	return response, nil
@@ -35075,6 +37568,13 @@ func ParseDeleteProductResponse(rsp *http.Response) (*DeleteProductResponse, err
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
 
 	}
 

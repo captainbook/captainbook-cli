@@ -236,12 +236,20 @@ func giftCertificatesDefs() []CommandDef {
 			Use: "gift-certificates get-issued <id>", Short: "Show one issued gift cert",
 			Kind: KindRead, Verb: "GET", Path: "/gift-certs/issued/{id}",
 			Ability: invpkg.Read, PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted rows, which is the only way to read a certificate back after voiding it"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowIssuedGiftCertWithResponse(ctx, id)
+				p := &gen.ShowIssuedGiftCertParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowIssuedGiftCertWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}
@@ -320,6 +328,21 @@ func giftCertificatesDefs() []CommandDef {
 			Ability:        invpkg.CS,
 			DryRunMode:     DryRunBody,
 			PositionalArgs: []string{"id"},
+			// Spec 1.72.0 documents the sequence this surface could describe
+			// end to end and then not complete: void SOFT-DELETES the
+			// certificate, so the obvious next call — read the row back to
+			// confirm — answers 404 for the id this command just returned 200
+			// for. That read is `get-issued <id> --include-trashed`, a flag
+			// that did not exist on get-issued until this sync.
+			Long: "Voids an issued certificate, killing an instrument the customer paid for. " +
+				"Requires the cli:cs ability, and the server runs the gift-certificate " +
+				"delete policy on top, so a CS token whose user lacks " +
+				"delete_gift_certificate is still a 403.\n\n" +
+				"IT SOFT-DELETES THE ROW. `gift-certificates get-issued <id>` answers 404 " +
+				"for this same id one call later — read it back with " +
+				"`get-issued <id> --include-trashed`, and count voided certificates with " +
+				"`list-issued --include-trashed` or `list-issued --status void`. A total " +
+				"taken with neither silently omits every voided instrument.",
 			Flags: []FlagDef{
 				{Name: "reason", Type: "string", Required: true, Description: "Void reason (required)"},
 				{Name: "notify-recipient", Type: "bool", Description: "Notify recipient of void"},

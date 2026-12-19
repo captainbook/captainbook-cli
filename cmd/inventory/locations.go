@@ -19,6 +19,32 @@ import (
 // Per spec: deleteLocation has NO dry-run (Params carries only IdempotencyKey,
 // no body). Returns 409 if the location is still referenced by published
 // products — caller must detach first.
+// locationPermissionNote is the 1.74.0 BREAKING change on all three location
+// writes.
+//
+// The CLI cannot pre-empt it. `cli:write` is a TOKEN ability and the runner's
+// ability gate is all it can check; `create_location` / `update_location` /
+// `delete_location` are the web UI's per-USER role permissions, which this
+// surface cannot read. So the note exists to make the 403 legible rather than
+// to avoid it — and one thing genuinely improved: the check now runs on the dry
+// run too, where it used to pass on the ability alone, so a preview is finally
+// evidence the write is permitted and not only well-formed.
+const locationPermissionNote = "\n\nPERMISSIONS (spec 1.74.0, breaking). This write now runs the web UI's own " +
+	"location permission, not just the cli:write ability, and answers 403 FORBIDDEN " +
+	"without it — on --dry-run too, where it used to succeed. A reorder " +
+	"(--itinerary-position) needs update_location on EVERY location of the product, " +
+	"as dragging on the product screen does."
+
+// locationItineraryNote describes what the four itinerary flags are for. It is
+// one concept rather than four fields: a product's itinerary IS its locations
+// that carry a duration, in itinerary_position order, and Airbnb sells each one
+// as an agenda item.
+const locationItineraryNote = "\n\nITINERARY. A location attached to a PRODUCT whose --duration-minutes is set " +
+	"is a STEP of that experience. The itinerary is exactly those locations, read in " +
+	"--itinerary-position order; `locations list --product-id <id>` reads one " +
+	"product's in that order. --description, --duration-minutes, --step-photo-id and " +
+	"--itinerary-position are a 422 on a location attached to anything else."
+
 func locationsDefs() []CommandDef {
 	return []CommandDef{
 		{
@@ -28,6 +54,7 @@ func locationsDefs() []CommandDef {
 				{Name: "limit", Type: "int", Min: 1, Max: 200, Description: "Page size"},
 				{Name: "cursor", Type: "string", Description: "Pagination cursor"},
 				{Name: "type", Type: "string", Description: "PRIMARY|START|END|VISITED|SECONDARY"},
+				{Name: "product-id", Type: "int", Min: 1, Description: "Only the locations attached to this product. Its itinerary is the subset carrying a duration_minutes, read in itinerary_position order"},
 				{Name: "since", Type: "string", Description: "ISO 8601 lower-bound on updated_at"},
 			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
@@ -41,6 +68,19 @@ func locationsDefs() []CommandDef {
 				if v := args.FlagString("type"); v != "" {
 					t := gen.ListLocationsParamsType(v)
 					p.Type = &t
+				}
+				if args.FlagSet("product-id") {
+					// PositiveIntegerId is "an integer or a digit string", so
+					// codegen makes it a union struct whose only field is an
+					// unexported json.RawMessage. Same shape as `bookings list
+					// --include`, and the same reason its wire form is pinned
+					// by a test: nothing visible here says whether the
+					// generated form-encoder sends 42, "42" or nothing at all.
+					var pid gen.PositiveIntegerId
+					if err := pid.FromPositiveIntegerId0(args.FlagInt("product-id")); err != nil {
+						return nil, fmt.Errorf("--product-id: %w", err)
+					}
+					p.ProductId = &pid
 				}
 				if v := args.FlagString("since"); v != "" {
 					t, err := time.Parse(time.RFC3339, v)
@@ -78,7 +118,8 @@ func locationsDefs() []CommandDef {
 			Long: "Every location must be attached to an owning record. Specify --attach-to " +
 				"(product|organisation|partner) and --attach-to-id (the owner row's id). The CLI " +
 				"never exposes Eloquent FQCNs. --address is used as street_address when " +
-				"--street-address isn't supplied.",
+				"--street-address isn't supplied." +
+				locationItineraryNote + locationPermissionNote,
 			Flags: []FlagDef{
 				{Name: "type", Type: "string", Required: true, Description: "PRIMARY|START|END|VISITED|SECONDARY"},
 				{Name: "name", Type: "string", Required: true, Description: "Location name"},
@@ -102,8 +143,25 @@ func locationsDefs() []CommandDef {
 				{Name: "latitude", Type: "float", Description: "Latitude (decimal)"},
 				{Name: "longitude", Type: "float", Description: "Longitude (decimal)"},
 				{Name: "google-place-id", Type: "string", Description: "Google Maps place ID"},
+				// Itinerary step fields (spec 1.74.0). A location attached to a
+				// product whose duration_minutes is set IS a step of that
+				// product's experience, which is what Airbnb sells as an
+				// agenda item. All four are a 422 on a location attached to
+				// anything other than a product.
+				//
+				// duration_minutes and step_photo_id are typed
+				// `[integer, "null"]` upstream and null is the documented way
+				// to take a location back OUT of the itinerary, or to drop its
+				// photo. An int flag cannot express that, and the spec's own
+				// `minimum: 1` rules out borrowing 0 as a sentinel, so the
+				// clearing half of both fields is reachable only through
+				// --data. Recorded in TODOS.md rather than worked around here.
+				{Name: "description", Type: "string", Description: "The location's text: an itinerary step's own description, or a START location's directions to the meeting point. Product locations only"},
+				{Name: "duration-minutes", Type: "int", Min: 1, Max: 1440, Description: "Makes this location a step of its product's itinerary, lasting this many minutes (1-1440). A channel may round it for display; the stored value is the one you send. Product locations only. To take a step back out, pass --data with duration_minutes set to null"},
+				{Name: "step-photo-id", Type: "int", Min: 1, Description: "The step's photo: the id of one of the product's OWN media, from media list <product-id>. Any other id is a 422. Product locations only. To drop the photo, pass --data with step_photo_id set to null"},
+				{Name: "itinerary-position", Type: "int", Min: 1, Description: "Move this location to this 1-based place among the product's locations, the reorder the product screen does by dragging. Only a VISITED or SECONDARY location moves, and only within the visited group; PRIMARY, START and END keep their place and are a 422 here. Product locations only"},
 			},
-			ForensicFields: []string{"type", "name", "attach-to", "attach-to-id"},
+			ForensicFields: []string{"type", "name", "attach-to", "attach-to-id", "duration-minutes", "itinerary-position"},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				body, err := JSONBodyFromArgs(args, args.DryRun, map[string]string{
 					"type":            "type",
@@ -119,6 +177,11 @@ func locationsDefs() []CommandDef {
 					"latitude":        "latitude",
 					"longitude":       "longitude",
 					"google-place-id": "google_place_id",
+
+					"description":        "description",
+					"duration-minutes":   "duration_minutes",
+					"step-photo-id":      "step_photo_id",
+					"itinerary-position": "itinerary_position",
 				})
 				if err != nil {
 					return nil, err
@@ -138,6 +201,21 @@ func locationsDefs() []CommandDef {
 			Use: "locations update <id>", Short: "Update a location", Kind: KindMutation,
 			Verb: "PATCH", Path: "/locations/{id}", Ability: invpkg.Write, DryRunMode: DryRunBody,
 			PositionalArgs: []string{"id"},
+			// The spec's UpdateLocationRequest description names `region` and
+			// `street_address` among the fields the controller persists, and
+			// declares NEITHER as a property — so no client generated from it
+			// can send either, this CLI included. 1.74.0 rewrote that sentence
+			// and left the contradiction in place. Tracked in TODOS.md
+			// (captainbook/captainbook#9469); the help text below states what
+			// is REACHABLE rather than repeating a claim no caller can act on.
+			Long: "Updates a location. Reachable fields are --type, --name, --address (persisted " +
+				"as street_address), --latitude, --longitude, --google-place-id, --description " +
+				"and the four itinerary fields below. The address COMPONENTS are create-only: " +
+				"--street-address, --city, --country-code, --postal-code and --region exist on " +
+				"create and nowhere else, and UpdateLocationRequest declares no such properties, " +
+				"so --data is no escape hatch either. timezone and notes are accepted and dropped " +
+				"on persist by both verbs." +
+				locationItineraryNote + locationPermissionNote,
 			Flags: []FlagDef{
 				{Name: "type", Type: "string", Description: "PRIMARY|START|END|VISITED|SECONDARY"},
 				{Name: "name", Type: "string", Description: "Location name"},
@@ -145,8 +223,25 @@ func locationsDefs() []CommandDef {
 				{Name: "latitude", Type: "float", Description: "Latitude (decimal)"},
 				{Name: "longitude", Type: "float", Description: "Longitude (decimal)"},
 				{Name: "google-place-id", Type: "string", Description: "Google Maps place ID"},
+				// Itinerary step fields (spec 1.74.0). A location attached to a
+				// product whose duration_minutes is set IS a step of that
+				// product's experience, which is what Airbnb sells as an
+				// agenda item. All four are a 422 on a location attached to
+				// anything other than a product.
+				//
+				// duration_minutes and step_photo_id are typed
+				// `[integer, "null"]` upstream and null is the documented way
+				// to take a location back OUT of the itinerary, or to drop its
+				// photo. An int flag cannot express that, and the spec's own
+				// `minimum: 1` rules out borrowing 0 as a sentinel, so the
+				// clearing half of both fields is reachable only through
+				// --data. Recorded in TODOS.md rather than worked around here.
+				{Name: "description", Type: "string", Description: "The location's text: an itinerary step's own description, or a START location's directions to the meeting point. Product locations only"},
+				{Name: "duration-minutes", Type: "int", Min: 1, Max: 1440, Description: "Makes this location a step of its product's itinerary, lasting this many minutes (1-1440). A channel may round it for display; the stored value is the one you send. Product locations only. To take a step back out, pass --data with duration_minutes set to null"},
+				{Name: "step-photo-id", Type: "int", Min: 1, Description: "The step's photo: the id of one of the product's OWN media, from media list <product-id>. Any other id is a 422. Product locations only. To drop the photo, pass --data with step_photo_id set to null"},
+				{Name: "itinerary-position", Type: "int", Min: 1, Description: "Move this location to this 1-based place among the product's locations, the reorder the product screen does by dragging. Only a VISITED or SECONDARY location moves, and only within the visited group; PRIMARY, START and END keep their place and are a 422 here. Product locations only"},
 			},
-			ForensicFields: []string{"type", "name"},
+			ForensicFields: []string{"type", "name", "duration-minutes", "itinerary-position"},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
@@ -159,6 +254,11 @@ func locationsDefs() []CommandDef {
 					"latitude":        "latitude",
 					"longitude":       "longitude",
 					"google-place-id": "google_place_id",
+
+					"description":        "description",
+					"duration-minutes":   "duration_minutes",
+					"step-photo-id":      "step_photo_id",
+					"itinerary-position": "itinerary_position",
 				})
 				if err != nil {
 					return nil, err
@@ -184,7 +284,8 @@ func locationsDefs() []CommandDef {
 			DryRunMode:     DryRunNotSupported,
 			PositionalArgs: []string{"id"},
 			Long: "Hard-deletes the location. Returns 409 if the location is still " +
-				"referenced by published products — detach those references first.",
+				"referenced by published products — detach those references first." +
+				locationPermissionNote,
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {

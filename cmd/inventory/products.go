@@ -94,12 +94,20 @@ func productsDefs() []CommandDef {
 			Use: "products get <id>", Short: "Show one product", Kind: KindRead,
 			Verb: "GET", Path: "/products/{id}", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Flags: []FlagDef{
+				{Name: "include-trashed", Type: "bool", Description: "Include soft-deleted"},
+			},
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
 					return nil, err
 				}
-				resp, err := r.Client.ShowProductWithResponse(ctx, id)
+				p := &gen.ShowProductParams{}
+				if args.FlagBool("include-trashed") {
+					t := true
+					p.IncludeTrashed = &t
+				}
+				resp, err := r.Client.ShowProductWithResponse(ctx, id, p)
 				if err != nil {
 					return nil, err
 				}
@@ -483,7 +491,12 @@ func productsDefs() []CommandDef {
 			PositionalArgs: []string{"id"},
 			Long: "Soft-deletes a product. NOTE: this endpoint does not support --dry-run; " +
 				"the spec defines no dry-run input. Use `products get <id>` first to verify " +
-				"the resource state before deletion.",
+				"the resource state before deletion." +
+				"\n\nAIRBNB. Refused 422 AIRBNB_CANCELLATION_REQUIRED while any of its departures still to come holds an " +
+				"Airbnb booking (a pending Airbnb hold counts). This endpoint never calls " +
+				"Airbnb: clear each of those departures first with `availabilities delete " +
+				"<id> --airbnb-reason <reason> --airbnb-message <text>`, one at a time. The " +
+				"refusal names the guests and changes nothing.",
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
 				if err != nil {
