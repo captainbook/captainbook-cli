@@ -164,6 +164,50 @@ func TestWire_AvailabilityDeleteAirbnbPairIsRefusedLocally(t *testing.T) {
 		})
 	}
 
+	// The gate reads the ASSEMBLED body, so --data is neither a way around it
+	// nor a way into it. Both halves below were wrong while the check ran on
+	// the flags alone: the first was refused although the body it would have
+	// sent carries the whole pair, and the second sailed through although the
+	// body carries half of one.
+	t.Run("the pair split across --data and a flag is accepted", func(t *testing.T) {
+		_, body, hit, err := capture(t, "availabilities", "delete", "av_1",
+			"--data", `{"airbnb_message":"Storm warning for the bay; we have to cancel."}`,
+			"--airbnb-reason", "WEATHER")
+		if err != nil {
+			t.Fatalf("a complete pair was refused: %v", err)
+		}
+		if !hit {
+			t.Fatal("the request never reached the server, so a body carrying both fields was " +
+				"refused for missing one of them")
+		}
+		if got := body["airbnb_reason"]; got != "WEATHER" {
+			t.Errorf("airbnb_reason = %v, want WEATHER", got)
+		}
+		if got := body["airbnb_message"]; got == nil || got == "" {
+			t.Errorf("body = %v, want the --data half carried through", body)
+		}
+	})
+
+	t.Run("a half pair inside --data alone is refused", func(t *testing.T) {
+		for _, half := range []string{
+			`{"airbnb_reason":"WEATHER"}`,
+			`{"airbnb_message":"Storm forecast, sorry."}`,
+			// A key set to null is what the server reads as not sent, so it
+			// must not satisfy the other half either.
+			`{"airbnb_reason":"WEATHER","airbnb_message":null}`,
+		} {
+			_, _, hit, err := capture(t, "availabilities", "delete", "av_1", "--data", half)
+			if err == nil {
+				t.Errorf("--data %s was accepted: the gate reads the body, not the flags, or a "+
+					"half-specified cancellation reaches the server by the one route that "+
+					"bypasses it", half)
+			}
+			if hit {
+				t.Errorf("--data %s reached the server", half)
+			}
+		}
+	})
+
 	t.Run("unknown reason is refused by the enum gate", func(t *testing.T) {
 		_, _, hit, err := capture(t, "availabilities", "delete", "av_1",
 			"--airbnb-reason", "STORM", "--airbnb-message", "Storm forecast, sorry.")
@@ -447,6 +491,7 @@ func TestWire_AirbnbCancellationRequiredNamesTheGuests(t *testing.T) {
 		"Sam Okafor",                          // the PENDING hold, which also blocks the delete
 		"pending",                             // and says which is which
 		"HMABC123",                            // Airbnb's own reservation code
+		"availability=av_1",                   // the id the way out needs as its argument
 		"--airbnb-reason", "--airbnb-message", // the way out
 		"WEATHER", // one of the reasons the server listed
 	} {
@@ -457,6 +502,49 @@ func TestWire_AirbnbCancellationRequiredNamesTheGuests(t *testing.T) {
 	if !strings.Contains(msg, "Nothing changed") {
 		t.Errorf("UserMessage() = %q, want it to say the refusal changed nothing — otherwise an "+
 			"operator cannot tell this apart from a partial cancellation", msg)
+	}
+}
+
+// TestWire_AirbnbRefusalNamesEveryDepartureToClear is the other half of that
+// refusal, and the one where the guest line has to carry an id.
+//
+// AIRBNB_CANCELLATION_REQUIRED is not only raised by the availability delete:
+// `products delete` and `product-options delete` are refused with it too, and
+// neither calls Airbnb. There the guests span SEVERAL departures, and every
+// surface printing them ends in the same instruction — clear each departure with
+// `availabilities delete <id>`, one at a time. A line naming the booking but not
+// the departure leaves the operator to map bookings to availabilities by hand,
+// through a list call the refusal does not tell them to make.
+//
+// Value: protects=the Airbnb refusal names the availability_id of every guest, so the delete it instructs can be run from the message alone; fails_when=AirbnbGuest.Line() stops rendering AvailabilityID, which it already parses, leaving a product-wide refusal that names bookings and no departures; why_new=the 422 test above runs on one departure, where the id is also the command's own argument and a dropped field is invisible; seam=testNewRunner+fakeServer
+func TestWire_AirbnbRefusalNamesEveryDepartureToClear(t *testing.T) {
+	body := `{"meta":{"request_id":"r1"},"error":{` +
+		`"code":"AIRBNB_CANCELLATION_REQUIRED",` +
+		`"message":"Two future departures hold Airbnb bookings.",` +
+		`"retriable":false,"details":{"airbnb_guests":[` +
+		`{"booking_id":"bk_71","availability_id":"av_may","name":"Dana Reyes","guests":4,` +
+		`"confirmation_code":"HMABC123","status":"confirmed","airbnb_url":null},` +
+		`{"booking_id":"bk_90","availability_id":"av_june","name":"Sam Okafor","guests":2,` +
+		`"confirmation_code":null,"status":"pending","airbnb_url":null}]}}}`
+
+	_, hit, err := runAgainst(t, http.StatusUnprocessableEntity, body,
+		"products", "delete", "prd_7")
+	if !hit {
+		t.Fatal("the request never reached the server")
+	}
+	if err == nil {
+		t.Fatal("a 422 AIRBNB_CANCELLATION_REQUIRED on a product delete was reported as success")
+	}
+	um, ok := err.(invpkg.UserMessenger)
+	if !ok {
+		t.Fatalf("%T does not implement UserMessenger", err)
+	}
+	msg := um.UserMessage()
+	for _, want := range []string{"availability=av_may", "availability=av_june"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("UserMessage() = %q\nwant it to carry %q: the message tells the operator to "+
+				"delete each departure, so it has to name them", msg, want)
+		}
 	}
 }
 

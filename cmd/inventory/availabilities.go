@@ -860,7 +860,8 @@ func availabilitiesDefs() []CommandDef {
 				"key, so re-run the IDENTICAL call under the same key — it skips the " +
 				"guests Airbnb already cancelled.",
 			Flags: []FlagDef{
-				// Both or neither, gated locally below. The server ignores
+				// Both or neither, gated locally below on the assembled body
+				// (flags and --data together). The server ignores
 				// them on a departure holding no Airbnb bookings, so one
 				// without the other is not a 422 everywhere — which is
 				// exactly why the CLI refuses it: on a departure that DOES
@@ -890,15 +891,6 @@ func availabilitiesDefs() []CommandDef {
 				if err != nil {
 					return nil, err
 				}
-				reason := args.FlagString("airbnb-reason")
-				message := args.FlagString("airbnb-message")
-				if (reason == "") != (message == "") {
-					// Refused BEFORE the request, so the wire-capture test
-					// for this case asserts the server received nothing.
-					return nil, fmt.Errorf("--airbnb-reason and --airbnb-message must be passed together: " +
-						"Airbnb requires a reason and a message it sends to every guest, and the server " +
-						"ignores one without the other on a departure holding no Airbnb bookings")
-				}
 				// Spec 1.74.0 declares the requestBody this DELETE had always
 				// read, so the body goes through the generated *WithBody
 				// variant and dryRunBodyEditor — the reqEditor that stood in
@@ -926,9 +918,42 @@ func availabilitiesDefs() []CommandDef {
 							"Every request body is an object; pass {} for an empty one")
 					}
 				}
-				if reason != "" {
+				// Each half is overlaid on its own, and the pairing is then
+				// checked on the ASSEMBLED body rather than on the two flags.
+				// Both readings of "together" are legal that way: the pair
+				// split across a flag and a --data key is no longer refused for
+				// a body that carries both, and `--data
+				// '{"airbnb_reason":"WEATHER"}'` with no message no longer
+				// SKIPS the gate, which it did while the check ran on the flags
+				// alone — the half-pair the gate exists for, arriving by the
+				// one route that bypassed it.
+				if reason := args.FlagString("airbnb-reason"); reason != "" {
 					body["airbnb_reason"] = reason
+				}
+				if message := args.FlagString("airbnb-message"); message != "" {
 					body["airbnb_message"] = message
+				}
+				// A key explicitly set to null or "" counts as absent: both are
+				// what the server reads as "not sent", so a gate that counted
+				// them as given would pass exactly the request it exists to
+				// refuse.
+				given := func(key string) bool {
+					v, ok := body[key]
+					if !ok || v == nil {
+						return false
+					}
+					if str, isStr := v.(string); isStr {
+						return str != ""
+					}
+					return true
+				}
+				if given("airbnb_reason") != given("airbnb_message") {
+					// Refused BEFORE the request, so the wire-capture test
+					// for this case asserts the server received nothing.
+					return nil, fmt.Errorf("--airbnb-reason and --airbnb-message must be passed together " +
+						"(counting airbnb_reason / airbnb_message in --data): " +
+						"Airbnb requires a reason and a message it sends to every guest, and the server " +
+						"ignores one without the other on a departure holding no Airbnb bookings")
 				}
 				if args.DryRun {
 					body["dry_run"] = true

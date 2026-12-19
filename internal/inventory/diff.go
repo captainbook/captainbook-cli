@@ -131,6 +131,15 @@ func (g AirbnbGuest) Line() string {
 	if g.ConfirmationCode != "" {
 		b.WriteString(" " + g.ConfirmationCode)
 	}
+	// availability= before booking= because it is the ACTIONABLE half. Both
+	// surfaces that print this line end in the same instruction — clear the
+	// departure with `availabilities delete <id>`, one at a time — and on a
+	// product or product-option delete the guests span many departures, so a
+	// line naming only the booking leaves the operator to find every <id>
+	// somewhere else. It was parsed off the payload and rendered nowhere.
+	if g.AvailabilityID != "" {
+		b.WriteString(" availability=" + g.AvailabilityID)
+	}
 	if g.BookingID != "" {
 		b.WriteString(" booking=" + g.BookingID)
 	}

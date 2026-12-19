@@ -59,9 +59,9 @@ ceebee inventory locations update 12 \
   --address "Pont des Arts, 75001 Paris, France"
 ```
 
-Update takes a narrower set than create: `--type`, `--name`, `--address`, `--latitude`, `--longitude`, `--google-place-id`, plus the five fields spec 1.74.0 added to BOTH verbs — `--description`, `--duration-minutes`, `--step-photo-id`, `--itinerary-position`. That is the whole list; the address components are still create-only (below).
+Update takes a narrower set than create: `--type`, `--name`, `--address`, `--latitude`, `--longitude`, `--google-place-id`, plus the four fields spec 1.74.0 added to BOTH verbs — `--description`, `--duration-minutes`, `--step-photo-id`, `--itinerary-position`. That is the whole flag list; the address components are still create-only (below).
 
-**The address components are write-once.** `--street-address`, `--city`, `--country-code`, `--postal-code` and `--region` exist on `create` only — `update` has neither the flags nor the underlying body fields, so `--data` is no escape hatch either. Get them right the first time; changing a location's city means deleting the row and recreating it (and `delete` is hard, see example 5).
+**The address components are write-once.** `--street-address`, `--city`, `--country-code`, `--postal-code` and `--region` exist on `create` only — `update` has neither the flags nor declared body fields for them. `--data` is not a filter, so it *transmits* any key you put in it; what it cannot do is make the update controller persist one. The one documented exception is `region`, which `UpdateLocationRequest`'s own prose lists among the fields the controller persists while declaring no such property ([#9469](https://github.com/captainbook/captainbook/issues/9469)) — worth a `--dry-run` and a read-back rather than a flat assumption either way. `city`, `postal_code` and `country_code` are in neither list. Get them right the first time; changing a location's city means deleting the row and recreating it (and `delete` is hard, see example 5).
 
 Since spec 1.41.0 they **are** readable: the response now carries `city`, `region`, `postal_code` and `country_code` alongside the derived `address` accessor. Before that all four were writable and none were readable, which is why a wrong one could sit there indefinitely — the only trace was the composed `address` string, which does not even include the country code. So a wrong `--city` is now directly observable, and still not fixable in place.
 
@@ -75,14 +75,16 @@ A product's itinerary is exactly its locations that carry a `--duration-minutes`
 # Read one product's locations in itinerary order
 ceebee inventory locations list --product-id 44 --format json
 
-# Make an existing VISITED location a 45-minute step, third in the order,
-# with one of the product's own photos
-ceebee inventory locations update 12 \
+# Make the SECONDARY "Café de Flore" stop (location 17) a 45-minute step,
+# third in the order, with one of the product's own photos
+ceebee inventory locations update 17 \
   --description "Walk the old harbour wall; the lighthouse is at the far end." \
   --duration-minutes 45 \
   --itinerary-position 3 \
   --step-photo-id 9001
 ```
+
+Note the id: location `12` is `PRIMARY` after example 3, and `--itinerary-position` on a `PRIMARY`, `START` or `END` location is a `422` (below). Only a `VISITED` or `SECONDARY` location moves.
 
 Four fields, and each has its own trap:
 
@@ -94,7 +96,7 @@ Four fields, and each has its own trap:
 **Taking a step back out needs `--data`.** `duration_minutes: null` removes a location from the itinerary and `step_photo_id: null` drops its photo, and an int flag cannot express null — the spec's own `minimum: 1` rules out borrowing `0` as a sentinel:
 
 ```bash
-ceebee inventory locations update 12 --data '{"duration_minutes": null}'
+ceebee inventory locations update 17 --data '{"duration_minutes": null}'
 ```
 
 ### 4. List by type
@@ -113,13 +115,13 @@ Returns 409 if any published product still references the location — detach th
 
 ## Pitfalls
 
-- ⚠️ **BREAKING in spec 1.74.0: `create`, `update` and `delete` now run the web UI's own location permissions** (`create_location`, `update_location`, `delete_location`), not just the `cli:write` ability — and **on `--dry-run` too**, where they used to succeed on the ability alone. A token whose user lacks the permission gets `403 FORBIDDEN`. The CLI cannot pre-empt this: abilities are a property of the TOKEN and these are per-USER role permissions it cannot read, so the local ability gate passes and the server refuses. The upside is that a clean dry run is now evidence the write is *permitted*, not only well-formed. A reorder (`--itinerary-position`) needs `update_location` on every location of the product.
+- ⚠️ **BREAKING in spec 1.74.0: `create`, `update` and `delete` now run the web UI's own location permissions** (`create_location`, `update_location`, `delete_location`), not just the `cli:write` ability — and for `create` and `update`, **on `--dry-run` too**, where they used to succeed on the ability alone. (`delete` has no dry run at all, server-side or here, so there is nothing for that half to change.) A token whose user lacks the permission gets `403 FORBIDDEN`. The CLI cannot pre-empt this: abilities are a property of the TOKEN and these are per-USER role permissions it cannot read, so the local ability gate passes and the server refuses. The upside is that a clean dry run is now evidence the write is *permitted*, not only well-formed. A reorder (`--itinerary-position`) needs `update_location` on every location of the product.
 - ⚠️ **Locations are NOT soft-deletable.** Delete is hard. There's no `restore` command. Use list-filter + `--type` to find the right row before deletion.
 - ⚠️ **No server-side dry-run on delete.** CLI rejects `--dry-run` on this endpoint with a typed error.
 - ⚠️ **`--attach-to-id` is enforced** — you'll get 422 if the id doesn't resolve to a record of the requested kind.
 - ⚠️ **Update enum is the same as create** — older drafts had a narrower update set; that's gone. Both accept `PRIMARY|START|END|VISITED|SECONDARY`.
 - ⚠️ **`address` vs `street_address`** — when both are sent, `street_address` wins; `address` falls back if street is omitted. The read response surfaces a derived `address` accessor (`street_address` + city + country) — don't expect to round-trip the literal string you wrote.
-- ⚠️ **Address components are create-only.** `--street-address`, `--city`, `--country-code`, `--postal-code`, `--region` are on `create` and nowhere else: `update` has no such flags and `UpdateLocationRequest` has no such properties, so `--data` cannot reach them either. A typo'd city is unfixable in place — delete and recreate. (They *are* readable since spec 1.41.0; it is the write side that is one-shot.)
+- ⚠️ **Address components are create-only.** `--street-address`, `--city`, `--country-code`, `--postal-code`, `--region` are on `create` and nowhere else: `update` has no such flags and `UpdateLocationRequest` declares no such properties. `--data` does put them on the wire — it carries undeclared keys verbatim — but nothing documents the update controller storing any of them except `region`, which the schema's prose claims and its properties deny ([#9469](https://github.com/captainbook/captainbook/issues/9469)). Treat a typo'd city as unfixable in place — delete and recreate — and verify with a read-back if you try `--data`. (They *are* readable since spec 1.41.0; it is the write side that is one-shot.)
 - ⚠️ **`--country-code` does not round-trip.** It accepts alpha-2, alpha-3 or an English country name and **normalises to alpha-3 before persisting**: `CH`, `CHE` and `Switzerland` all store `CHE`, and the dry-run preview shows the normalised value so a preview and its commit agree. A script asserting `country_code == "CH"` on the response of its own create is wrong. Before 1.41.0 the spec declared exactly two characters and the value was stored verbatim into a column every other reader treats as alpha-3 — one such row threw in the Viator tour-list conversion and took `GET /viator/tourlist` down for an entire account, every product in it, until the row was corrected. A value resolving to no country is now a `422` rather than being stored as-is.
 - ⚠️ **`timezone` and `notes` are body-only, and go nowhere.** There is no flag for either on `create` or `update`; they exist solely as request-body fields you can reach through `--data`. The server accepts them and drops them — no columns — so the write returns 200 with no error and the field reads back null forever. Don't store anything you need in them.
 

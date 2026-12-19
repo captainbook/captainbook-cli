@@ -26,14 +26,24 @@ import (
 // ability gate is all it can check; `create_location` / `update_location` /
 // `delete_location` are the web UI's per-USER role permissions, which this
 // surface cannot read. So the note exists to make the 403 legible rather than
-// to avoid it — and one thing genuinely improved: the check now runs on the dry
-// run too, where it used to pass on the ability alone, so a preview is finally
-// evidence the write is permitted and not only well-formed.
+// to avoid it.
 const locationPermissionNote = "\n\nPERMISSIONS (spec 1.74.0, breaking). This write now runs the web UI's own " +
 	"location permission, not just the cli:write ability, and answers 403 FORBIDDEN " +
-	"without it — on --dry-run too, where it used to succeed. A reorder " +
-	"(--itinerary-position) needs update_location on EVERY location of the product, " +
-	"as dragging on the product screen does."
+	"without it."
+
+// locationPermissionPreviewNote is the half of the permission change that only
+// create and update can observe: the check now runs on the dry run too, where it
+// used to pass on the ability alone, so a preview is finally evidence the write
+// is permitted and not only well-formed.
+//
+// It is separate because `locations delete` has NO dry run at all
+// (DryRunNotSupported, below) — a --dry-run there is refused locally and never
+// reaches a permission check, so appending this to its help would describe a
+// preview the command cannot perform. The reorder sentence rides along for the
+// same reason: --itinerary-position is a flag on create and update only.
+const locationPermissionPreviewNote = " The check runs on --dry-run too, where it used to " +
+	"succeed on the ability alone. A reorder (--itinerary-position) needs update_location on " +
+	"EVERY location of the product, as dragging on the product screen does."
 
 // locationItineraryNote describes what the four itinerary flags are for. It is
 // one concept rather than four fields: a product's itinerary IS its locations
@@ -119,7 +129,7 @@ func locationsDefs() []CommandDef {
 				"(product|organisation|partner) and --attach-to-id (the owner row's id). The CLI " +
 				"never exposes Eloquent FQCNs. --address is used as street_address when " +
 				"--street-address isn't supplied." +
-				locationItineraryNote + locationPermissionNote,
+				locationItineraryNote + locationPermissionNote + locationPermissionPreviewNote,
 			Flags: []FlagDef{
 				{Name: "type", Type: "string", Required: true, Description: "PRIMARY|START|END|VISITED|SECONDARY"},
 				{Name: "name", Type: "string", Required: true, Description: "Location name"},
@@ -203,19 +213,30 @@ func locationsDefs() []CommandDef {
 			PositionalArgs: []string{"id"},
 			// The spec's UpdateLocationRequest description names `region` and
 			// `street_address` among the fields the controller persists, and
-			// declares NEITHER as a property — so no client generated from it
-			// can send either, this CLI included. 1.74.0 rewrote that sentence
-			// and left the contradiction in place. Tracked in TODOS.md
-			// (captainbook/captainbook#9469); the help text below states what
-			// is REACHABLE rather than repeating a claim no caller can act on.
-			Long: "Updates a location. Reachable fields are --type, --name, --address (persisted " +
+			// declares NEITHER as a property — so no TYPED field generated from
+			// it can carry either, this CLI's flags included. 1.74.0 rewrote
+			// that sentence and left the contradiction in place. Tracked in
+			// TODOS.md (captainbook/captainbook#9469).
+			//
+			// What that does NOT settle is --data, which is not generated: the
+			// overlay carries undeclared keys to the wire verbatim (see
+			// JSONBodyFromArgs), so `--data '{"region":"VD"}'` IS sent and the
+			// server decides. An earlier wording here said --data was "no
+			// escape hatch either", which told an operator a path they have was
+			// closed. The help below states what the CLI transmits and leaves
+			// persistence to the server, since that half is exactly what the
+			// contradiction makes unknowable from here.
+			Long: "Updates a location. Flags are --type, --name, --address (persisted " +
 				"as street_address), --latitude, --longitude, --google-place-id, --description " +
-				"and the four itinerary fields below. The address COMPONENTS are create-only: " +
+				"and the four itinerary fields below. The address COMPONENTS have no flags here: " +
 				"--street-address, --city, --country-code, --postal-code and --region exist on " +
-				"create and nowhere else, and UpdateLocationRequest declares no such properties, " +
-				"so --data is no escape hatch either. timezone and notes are accepted and dropped " +
+				"create and nowhere else, and UpdateLocationRequest declares no such properties. " +
+				"--data still sends them unchanged, and the server decides whether they persist — " +
+				"the spec's own prose says the controller persists region, which it never declares " +
+				"(captainbook/captainbook#9469), while city, postal_code and country_code are in " +
+				"neither list. timezone and notes are accepted and dropped " +
 				"on persist by both verbs." +
-				locationItineraryNote + locationPermissionNote,
+				locationItineraryNote + locationPermissionNote + locationPermissionPreviewNote,
 			Flags: []FlagDef{
 				{Name: "type", Type: "string", Description: "PRIMARY|START|END|VISITED|SECONDARY"},
 				{Name: "name", Type: "string", Description: "Location name"},

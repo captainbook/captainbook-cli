@@ -225,7 +225,7 @@ If the row has a confirmed Booking attached, both calls return 409 `AVAILABILITY
 Airbnb is the first channel whose bookings this API does not own, and the rules it imposes are not the ones every other channel follows:
 
 - **Airbnb cancels a whole departure or nothing.** There is no per-reservation cancel, which is why `bookings cancel` on an Airbnb booking is a flat `409 AIRBNB_BOOKING_LOCKED` and this command is the only way to clear one.
-- **Airbnb needs its own reason and a message it sends to every guest.** So this delete takes `--airbnb-reason` and `--airbnb-message`, together or not at all — the CLI refuses one without the other before the request leaves.
+- **Airbnb needs its own reason and a message it sends to every guest.** So this delete takes `--airbnb-reason` and `--airbnb-message`, together or not at all — the CLI refuses one without the other before the request leaves. The gate reads the body it is about to send, so the pair may be split between a flag and `--data`, and half a pair inside `--data` is refused too.
 - **A pending Airbnb hold counts.** It blocks the delete exactly as a confirmed reservation does.
 
 Preview first. The dry run calls Airbnb for nothing and is the only place you see who is about to be cancelled:
@@ -236,13 +236,15 @@ ceebee inventory availabilities delete av_2026_05_05_po88 --dry-run --format tab
 #   - deleted_at:  (unset)  →  "2026-05-01T09:12:00Z"
 #
 # Airbnb: applying this cancels 2 reservation(s) on Airbnb, messages every guest, and cannot be undone:
-#   ! Dana Reyes, party of 4 [confirmed] HMABC123 booking=bk_71
+#   ! Dana Reyes, party of 4 [confirmed] HMABC123 availability=av_2026_05_05_po88 booking=bk_71
 #         https://airbnb.com/hosting/reservations/HMABC123
-#   ! Sam Okafor, party of 2 [pending] booking=bk_72
+#   ! Sam Okafor, party of 2 [pending] availability=av_2026_05_05_po88 booking=bk_72
 #   Airbnb refunds these guests, no payment provider here does, and Airbnb may charge you under its host cancellation policy.
 ```
 
-Commit with both fields. Without them the commit AND the dry run are refused `422 AIRBNB_CANCELLATION_REQUIRED`, which names the guests and the accepted reasons:
+Each line carries its own `availability=` because the same refusal is raised by `products delete` and `product-options delete`, where the guests span several departures and that id is the argument to the delete you have to run next.
+
+Commit with both fields. Without them the COMMIT is refused `422 AIRBNB_CANCELLATION_REQUIRED`, which names the guests and the accepted reasons in `error.details`. The preview above needs neither field — that is the point of it, since you cannot write the guest message before you know who is on the departure. The spec does not say whether a preview WITHOUT the pair is ever refused instead of answering `200` (it documents only that the dry run lists the guests and calls nothing), so handle both: either way the guests come back, under `data.airbnb_guests` or `error.details.airbnb_guests`.
 
 ```bash
 ceebee inventory availabilities delete av_2026_05_05_po88 \
