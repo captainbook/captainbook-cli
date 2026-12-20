@@ -83,27 +83,36 @@ func TestAuthError_Error(t *testing.T) {
 }
 
 // TestForbiddenError_Error pins both forms. The no-message form is the one that
-// needs more than one substring: statistics spec 1.5.0 added a THIRD state behind
-// this status (an unpaid free trial closes the whole API), and the fallback used
-// to name `view_reports` alone — which now reads as a wrong answer two thirds of
-// the time. A single `view_reports` assertion passes either way, so it could not
-// see that change land and could not see it reverted.
+// needs more than one substring: the fallback used to name `view_reports` alone,
+// which reads as a wrong answer half the time, and a single `view_reports`
+// assertion passes either way — it could see neither the other cause arriving
+// nor it being dropped.
+//
+// It also asserts a cause is ABSENT. Statistics spec 1.5.0 made an unpaid free
+// trial a third state here and 1.8.0 removed it, so the fallback must no longer
+// send a refused caller to the billing page: neither state left is fixed by
+// paying. A positive-only test cannot see a stale cause, because every
+// substring it knows about is still there.
 func TestForbiddenError_Error(t *testing.T) {
 	tests := []struct {
 		name     string
 		err      *ForbiddenError
 		wantSubs []string
+		wantGone []string
 	}{
-		{"with message", &ForbiddenError{Message: "not allowed"}, []string{"not allowed"}},
+		{name: "with message", err: &ForbiddenError{Message: "not allowed"}, wantSubs: []string{"not allowed"}},
 		{
-			// All three causes, because each needs a different fix and the
-			// server is the only thing that knows which one it is.
-			name: "without message names every cause",
+			// Both causes, because each needs a different fix and the server
+			// is the only thing that knows which one it is.
+			name: "without message names every cause and no stale one",
 			err:  &ForbiddenError{},
 			wantSubs: []string{
 				"view_reports",       // the user's role permission
 				"include statistics", // the plan
-				"free trial",         // spec 1.5.0: paid plan required
+			},
+			wantGone: []string{
+				"free trial", // removed by statistics spec 1.8.0
+				"paid plan",
 			},
 		},
 	}
@@ -114,6 +123,11 @@ func TestForbiddenError_Error(t *testing.T) {
 			for _, want := range tt.wantSubs {
 				if !strings.Contains(got, want) {
 					t.Errorf("Error() = %q, want substring %q", got, want)
+				}
+			}
+			for _, gone := range tt.wantGone {
+				if strings.Contains(got, gone) {
+					t.Errorf("Error() = %q, want NO substring %q", got, gone)
 				}
 			}
 			if !strings.Contains(got, "Access denied") {

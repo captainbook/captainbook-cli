@@ -44,54 +44,62 @@ func TestUserMessages(t *testing.T) {
 				"or switch profiles with --profile <name>.",
 		},
 		{
+			// The role-permission cause, which is what Laravel's policy denial
+			// sends. Spec 1.75.0 removed the only cause subscribing fixed, so
+			// the paragraph below must name three states and must not send an
+			// operator to the billing page; these are exact strings so that
+			// re-adding the trial sentence fails here rather than passing as
+			// "contains the server's reason".
 			name: "ForbiddenError",
 			err: &ForbiddenError{
-				Message: "API and MCP access are not available during the free trial. Subscribe to a paid plan to use them.",
+				Message: "This action is unauthorized.",
 			},
-			wantError: "FORBIDDEN: API and MCP access are not available during the free trial. Subscribe to a paid plan to use them.",
-			wantMessage: "API and MCP access are not available during the free trial. Subscribe to a paid plan to use them.\n" +
-				"  Four states answer FORBIDDEN and the fixes differ: the token's abilities " +
+			wantError: "FORBIDDEN: This action is unauthorized.",
+			wantMessage: "This action is unauthorized.\n" +
+				"  Three states answer FORBIDDEN and the fixes differ: the token's abilities " +
 				"(`ceebee inventory whoami` lists them), the role permissions of the user it was " +
-				"issued to (Settings → Users), a request that crossed tenants (wrong --profile), " +
-				"or an account still on its unpaid free trial — since spec 1.58.0 a trial is " +
-				"refused on every endpoint, whoami included, so a 403 there rules the token " +
-				"out as the cause rather than in; only subscribing to a paid plan lifts it.",
+				"issued to (Settings → Users), or a request that crossed tenants (wrong --profile). " +
+				"The server's own sentence says which; all three are permissions, and nothing about " +
+				"the account's plan or billing moves any of them.",
 		},
 		{
 			// The server always writes a message; this is the "body carried
-			// none" floor, which must not claim one of the four causes.
+			// none" floor, which must not claim one of the three causes.
 			name:      "ForbiddenError_no_message",
 			err:       &ForbiddenError{},
 			wantError: "FORBIDDEN",
 			wantMessage: "refused (403 FORBIDDEN)\n" +
-				"  Four states answer FORBIDDEN and the fixes differ: the token's abilities " +
+				"  Three states answer FORBIDDEN and the fixes differ: the token's abilities " +
 				"(`ceebee inventory whoami` lists them), the role permissions of the user it was " +
-				"issued to (Settings → Users), a request that crossed tenants (wrong --profile), " +
-				"or an account still on its unpaid free trial — since spec 1.58.0 a trial is " +
-				"refused on every endpoint, whoami included, so a 403 there rules the token " +
-				"out as the cause rather than in; only subscribing to a paid plan lifts it.",
+				"issued to (Settings → Users), or a request that crossed tenants (wrong --profile). " +
+				"The server's own sentence says which; all three are permissions, and nothing about " +
+				"the account's plan or billing moves any of them.",
 		},
 		{
 			// The envelope's `hint` is server-authored remediation, and the
-			// FORBIDDEN constructor is new in this sync — it reads Hint off
-			// the envelope, so the rendering has to show it or the field is
-			// plumbed to nowhere.
+			// FORBIDDEN constructor reads Hint off the envelope, so the
+			// rendering has to show it or the field is plumbed to nowhere.
 			//
-			// Value: protects=the server's hint on a 403 reaches the operator below the four-cause paragraph; fails_when=the registry stops copying env.Error.Hint, or UserMessage drops the hint branch; why_new=no row exercised ForbiddenError.Hint; seam=none; no_claim=nothing about which cause the hint describes
+			// The fixture is the ability cause, the one the spec says carries a
+			// hint (1.1.0: the message names the missing ability instead of
+			// Sanctum's generic sentence, "and carries a `hint`"). It used to
+			// be `inventory:write`, an ability this API does not have — the
+			// whole set is `cli:read` / `cli:write` / `cli:cs`.
+			//
+			// Value: protects=the server's hint on a 403 reaches the operator below the three-cause paragraph; fails_when=the registry stops copying env.Error.Hint, or UserMessage drops the hint branch; why_new=no row exercised ForbiddenError.Hint; seam=none; no_claim=nothing about which cause the hint describes
 			name: "ForbiddenError_with_hint",
 			err: &ForbiddenError{
-				Message: "This action is unauthorized.",
-				Hint:    "Issue a token with the `inventory:write` ability.",
+				Message: "This token is not scoped to the `cli:cs` ability.",
+				Hint:    "Add the `cli:cs` ability to this token in Settings → API tokens, or re-issue it.",
 			},
-			wantError: "FORBIDDEN: This action is unauthorized.",
-			wantMessage: "This action is unauthorized.\n" +
-				"  Four states answer FORBIDDEN and the fixes differ: the token's abilities " +
+			wantError: "FORBIDDEN: This token is not scoped to the `cli:cs` ability.",
+			wantMessage: "This token is not scoped to the `cli:cs` ability.\n" +
+				"  Three states answer FORBIDDEN and the fixes differ: the token's abilities " +
 				"(`ceebee inventory whoami` lists them), the role permissions of the user it was " +
-				"issued to (Settings → Users), a request that crossed tenants (wrong --profile), " +
-				"or an account still on its unpaid free trial — since spec 1.58.0 a trial is " +
-				"refused on every endpoint, whoami included, so a 403 there rules the token " +
-				"out as the cause rather than in; only subscribing to a paid plan lifts it.\n" +
-				"  hint: Issue a token with the `inventory:write` ability.",
+				"issued to (Settings → Users), or a request that crossed tenants (wrong --profile). " +
+				"The server's own sentence says which; all three are permissions, and nothing about " +
+				"the account's plan or billing moves any of them.\n" +
+				"  hint: Add the `cli:cs` ability to this token in Settings → API tokens, or re-issue it.",
 		},
 		{
 			name:        "NotFoundError",
@@ -475,15 +483,21 @@ func TestParseError(t *testing.T) {
 			},
 		},
 		{
-			// Spec 1.58.0: an unpaid trial is refused on every endpoint with
-			// this envelope. Before FORBIDDEN was registered it reached
-			// RawAPIError, which prefixes the code onto the sentence.
+			// FORBIDDEN earned a registry entry in the 1.60.0 sync; before it
+			// reached RawAPIError, which prefixes the code onto the sentence
+			// and carries no remediation. The envelope here is the ability
+			// denial of spec 1.1.0, whose message names the ability.
+			//
+			// It used to be the trial refusal of 1.58.0, which spec 1.75.0
+			// removed from every endpoint — a fixture of a body the server no
+			// longer sends passes for the wrong reason, since the client
+			// renders whatever sentence arrives.
 			name:   "FORBIDDEN maps to *ForbiddenError and keeps the server's sentence",
 			status: 403,
 			body: `{
 				"meta":{"request_id":"req_F"},
 				"error":{"code":"FORBIDDEN",
-				         "message":"API and MCP access are not available during the free trial. Subscribe to a paid plan to use them.",
+				         "message":"This token is not scoped to the ` + "`cli:cs`" + ` ability.",
 				         "retriable":false}
 			}`,
 			check: func(t *testing.T, err error) {
@@ -491,11 +505,18 @@ func TestParseError(t *testing.T) {
 				if !errors.As(err, &fe) {
 					t.Fatalf("want *ForbiddenError, got %T", err)
 				}
-				if !strings.Contains(fe.UserMessage(), "free trial") {
+				if !strings.Contains(fe.UserMessage(), "not scoped to the `cli:cs` ability") {
 					t.Errorf("UserMessage dropped the server's reason: %q", fe.UserMessage())
 				}
 				if !strings.Contains(fe.UserMessage(), "whoami") {
 					t.Errorf("UserMessage names no way to check the other causes: %q", fe.UserMessage())
+				}
+				// 1.75.0: nothing on this API is lifted by subscribing, so the
+				// remediation must not mention a trial or a paid plan.
+				for _, gone := range []string{"free trial", "subscrib"} {
+					if strings.Contains(fe.UserMessage(), gone) {
+						t.Errorf("UserMessage still sends a 403 to the billing page (%q): %q", gone, fe.UserMessage())
+					}
 				}
 			},
 		},

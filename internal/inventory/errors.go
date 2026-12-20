@@ -110,21 +110,25 @@ func (e *AuthError) UserMessage() string {
 // -----------------------------------------------------------------------------
 // 2b. ForbiddenError — FORBIDDEN, 403
 //
-// One code, four causes, and they need four different fixes:
+// One code, three causes, and they need three different fixes:
 //
 //   - the token is not scoped to the ability the route requires (the server
 //     answers FORBIDDEN here, NOT ABILITY_MISSING — ApiExceptionHandler's
 //     MissingAbilityException arm names the ability in the message),
 //   - the user the token was issued to lacks the role permission the web UI
 //     requires for the same action,
-//   - the request reached another tenant's row,
-//   - the account is still on an unpaid free trial, which spec 1.58.0 refuses
-//     on EVERY endpoint — no token or role change lifts it, only subscribing.
+//   - the request reached another tenant's row.
+//
+// There was a fourth between spec 1.58.0 and 1.75.0: an account on an unpaid
+// free trial, refused on every endpoint. 1.75.0 removed it, and the
+// remediation below must not name it again — it was the one cause no token or
+// role change lifted, so naming it sent an operator to the billing page for a
+// refusal that is now always about permissions.
 //
 // The server's own message says which one it is, so UserMessage leads with it
-// verbatim and appends the four causes rather than guessing from its wording:
-// the trial sentence is a translated string, so matching on it would break in
-// any locale but English, and read as "a permissions problem" when it isn't.
+// verbatim and appends the three causes rather than guessing from its wording:
+// those messages are translated strings, so matching on them would break in any
+// locale but English.
 // -----------------------------------------------------------------------------
 
 type ForbiddenError struct {
@@ -146,12 +150,11 @@ func (e *ForbiddenError) UserMessage() string {
 	} else {
 		b.WriteString("refused (403 FORBIDDEN)")
 	}
-	b.WriteString("\n  Four states answer FORBIDDEN and the fixes differ: the token's " +
+	b.WriteString("\n  Three states answer FORBIDDEN and the fixes differ: the token's " +
 		"abilities (`ceebee inventory whoami` lists them), the role permissions of the " +
-		"user it was issued to (Settings → Users), a request that crossed tenants (wrong " +
-		"--profile), or an account still on its unpaid free trial — since spec 1.58.0 a " +
-		"trial is refused on every endpoint, whoami included, so a 403 there rules the " +
-		"token out as the cause rather than in; only subscribing to a paid plan lifts it.")
+		"user it was issued to (Settings → Users), or a request that crossed tenants " +
+		"(wrong --profile). The server's own sentence says which; all three are " +
+		"permissions, and nothing about the account's plan or billing moves any of them.")
 	if e.Hint != "" {
 		b.WriteString("\n  hint: ")
 		b.WriteString(e.Hint)

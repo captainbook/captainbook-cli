@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Inventory CLI API
-  version: 1.74.0
+  version: 1.75.0
   description: |
     Internal HTTP JSON API serving the CaptainBook inventory CLI client
     (which lives in a separate repository). Primary consumer is Claude Code
@@ -165,6 +165,13 @@ info:
     known consumer; breaking changes ship here without a major bump and are
     marked **Breaking** below. The URL major (`/api/v1/cli`) is a separate axis
     and does not move.
+
+    - **1.75.0** — **Changed.** An account on its free trial is no longer
+      refused. The `403 FORBIDDEN` added in 1.58.0 is gone from every endpoint
+      here, the `/statistics` alias included, and MCP no longer answers such an
+      account with `subscription_required`. A trial's customer emails, SMS and WhatsApp
+      messages are still capped, whichever surface triggers them. Paid accounts
+      see no change.
 
     - **1.74.0** — **New (Airbnb channel, #7466).**
       What a client may do to Airbnb bookings. Airbnb cancels whole departures
@@ -8664,7 +8671,7 @@ components:
                   message: Missing or invalid bearer token.
                   retriable: false
     Forbidden:
-      description: Token valid but lacks the ability for this action, the token's user lacks the role permission the web UI requires for it, the request attempts cross-tenant access, or the account is still on its free trial (API access needs a paid plan)
+      description: Token valid but lacks the ability for this action, the token's user lacks the role permission the web UI requires for it, or the request attempts cross-tenant access
       content:
         application/json:
           schema:

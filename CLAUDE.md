@@ -38,7 +38,7 @@ direction proves every flag the CLI has exists in the spec, the other proves
 every operation and field the spec has is reachable from the CLI. Neither alone
 can see absence.
 
-Seven things those tests deliberately do NOT prove, each with its own guard:
+Eight things those tests deliberately do NOT prove, each with its own guard:
 
 - **That a value reaches the wire.** A flag can be declared and never wired, and
   both drift directions stay green. `cmd/inventory/wire_capture_test.go` (plus
@@ -112,6 +112,19 @@ Seven things those tests deliberately do NOT prove, each with its own guard:
   own block in `renderDiff`. On a dry-run response, check whether `data` carries
   anything outside `would_apply`, `diff` and `side_effects` before deciding the
   renderer needs no change.
+- **That a refusal the spec DELETED is gone from the client.** Every direction
+  above reads what the spec HAS. 1.75.0 removed one — the trial `403` that
+  1.58.0 had put on every endpoint — and the whole suite stayed green, because
+  nothing a caller sends changed and the client renders whatever sentence
+  arrives. Two things carry a removal and neither fails on its own: a golden
+  fixture of the dropped body, which keeps passing for the wrong reason (the
+  test that drove that refusal, in `wire_capture_160_test.go`, was one), and
+  remediation prose that still names the dead cause — worse than silence, since
+  it sent a 403 to the billing page. So a removal needs an ABSENCE assertion,
+  which is what `internal/inventory/errors_test.go`,
+  `internal/api/errors_test.go` and `wire_capture_160_test.go` now make. A
+  positive-only test cannot see a stale cause: every substring it knows about is
+  still there.
 - **Anything in `error.details`.** Nothing reads the spec's error catalogue
   against the registry in `internal/inventory/errors.go`, and
   `TestErrorCode_CoversEveryRegisteredCode` only asserts that SOME code reaches
