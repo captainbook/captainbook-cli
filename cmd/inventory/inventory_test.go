@@ -2197,7 +2197,8 @@ func specErrorCodes(t *testing.T) []string {
 	// to AuthError, and FORBIDDEN to ForbiddenError, which gained its registry
 	// entry and its errorCode case in the cli-v1 1.60.0 sync (spec 1.58.0 gave
 	// it a fourth cause, an unpaid free trial, whose remedy contradicts the
-	// other three). Before that it reached the audit row only by falling
+	// other three; 1.75.0 removed that cause and the entry stays, for the
+	// remaining three). Before that it reached the audit row only by falling
 	// through to RawAPIError. Either way this test asserts the same invariant:
 	// the row carries the code, however the error got typed. Listed rather than
 	// inferred, so a new single-word code is a deliberate addition.

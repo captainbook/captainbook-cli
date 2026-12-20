@@ -32,21 +32,25 @@ type ForbiddenError struct {
 }
 
 // Error leads with the server's own sentence when there is one, because the
-// statistics spec names three states behind this status and they need three
-// different fixes: the user lacks `view_reports`, the plan does not include
-// statistics, or — added in statistics spec 1.5.0 — the account is still on
-// its unpaid free trial, which closes the whole API until it subscribes. Only
-// the server knows which, and all three do send a message — two from
-// middleware, one from the request's own authorize() — so the bare form below
-// is the "no body to read" fallback. It lists all three rather than naming
-// one: it used to assert `view_reports`, which now reads as a wrong answer two
-// thirds of the time.
+// statistics spec names two states behind this status and they need two
+// different fixes: the user lacks `view_reports`, or the plan does not include
+// statistics. Only the server knows which, and both do send a message — one
+// from middleware, one from the request's own authorize() — so the bare form
+// below is the "no body to read" fallback. It lists both rather than naming
+// one: it used to assert `view_reports`, which reads as a wrong answer half the
+// time.
+//
+// Statistics spec 1.5.0 added a third state, an unpaid free trial that closed
+// the whole API, and 1.8.0 removed it again — a trial is no longer refused
+// here. The fallback must not tell one to subscribe: neither remaining state
+// is fixed by paying, one is fixed by a plan change and the other by a role
+// change.
 func (e *ForbiddenError) Error() string {
 	if e.Message != "" {
 		return fmt.Sprintf("Access denied: %s", e.Message)
 	}
-	return "Access denied: the user needs the view_reports permission, the plan has to include " +
-		"statistics, and the account has to be on a paid plan (the API is closed during the free trial)"
+	return "Access denied: the user needs the view_reports permission, and the plan has to " +
+		"include statistics"
 }
 
 type ValidationError struct {

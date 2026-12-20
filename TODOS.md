@@ -1498,6 +1498,16 @@ gave it a fourth cause (an unpaid free trial) whose remedy contradicts the other
 three: no token scope or role change lifts it, and nothing in the server's
 sentence says the other three exist.
 
+The 1.75.0 sync removed that cause again, which makes `FORBIDDEN` the first code
+whose justification SHRANK, and the criterion has to be re-applied on a removal
+exactly as on an addition. The type stays, on the half of the rationale that
+survives: one sentence arrives, three states still produce it, and only the CLI
+can say the other two exist and where each is fixed. It is also the only place
+the envelope's `hint` is rendered — `RawAPIError` drops it. What did NOT survive
+is the remediation text, which named the trial and pointed at billing; that is
+why the three absence assertions exist (`internal/inventory/errors_test.go`,
+`internal/api/errors_test.go`, `cmd/inventory/wire_capture_160_test.go`).
+
 **Why:** the fallback is honest, so nothing is lost today; the gap is that
 "which codes deserve a type" is decided per sync with no written rule.
 **Effort:** human S / CC S. **Priority:** P3. **Depends on:** nothing.

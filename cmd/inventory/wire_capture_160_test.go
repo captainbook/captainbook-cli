@@ -19,6 +19,9 @@ package inventory
 // delete, 1.58.0's trial 403, 1.60.0's INVALID_STEP_CONFIG), and a code that
 // parses into the wrong type still prints SOMETHING, so only an assertion on
 // the rendered UserMessage can tell a working mapping from a plausible one.
+// (1.58.0's trial 403 was itself removed by 1.75.0; the test written for it
+// now drives the role-permission cause instead, and asserts the trial sentence
+// is gone from the remediation.)
 //
 // Both halves drive the real registered tree through the testNewRunner seam.
 
@@ -398,23 +401,32 @@ func TestWire_StepDeleteRefusedForItsChildrenNamesThem(t *testing.T) {
 	}
 }
 
-// TestWire_TrialRefusalIsNotReadAsAPermissionsProblem covers 1.58.0. An unpaid
-// trial is refused on every endpoint with 403 FORBIDDEN, which is also what a
-// missing ability, a missing role permission and a cross-tenant read answer —
-// so the message has to carry both the server's reason and the fact that the
-// other three exist, or an operator spends the afternoon editing token scopes.
+// TestWire_ForbiddenKeepsItsReasonAndNamesTheOtherCauses is what the 1.60.0
+// sync's trial test became. One code answers a missing ability, a missing role
+// permission and a cross-tenant read alike, so the message has to carry both
+// the server's reason and the fact that the others exist, or an operator spends
+// the afternoon editing token scopes.
 //
-// Driven through a READ, deliberately: the gate is middleware, so it refuses
-// before the handler on every route, and a read is the first call any session
-// makes.
+// Driven through `bookings list`, which is the documented shape of the cause
+// the CLI can NEVER pre-empt: abilities are a property of the token and the
+// CLI checks them locally, but `view_any_booking` is a permission of the USER
+// the token was issued to, which it cannot read. The local gate passes and the
+// server refuses.
 //
-// Value: protects=a 403 FORBIDDEN keeps the server's reason and names the four states that produce it; fails_when=the registry entry is dropped, leaving RawAPIError's "FORBIDDEN: <msg>" with no remediation; why_new=FORBIDDEN gained the trial cause in this sync and was never typed; seam=testNewRunner
-func TestWire_TrialRefusalIsNotReadAsAPermissionsProblem(t *testing.T) {
+// It was `products list` with the trial sentence of 1.58.0, and that sentence
+// is the half this sync changes: spec 1.75.0 removed the trial refusal from
+// every endpoint, so a fixture carrying it was a claim about a body the server
+// no longer sends — and one that kept passing, because the client renders
+// whatever sentence arrives. The absence assertion below is the part a
+// positive-only test cannot make.
+//
+// Value: protects=a 403 FORBIDDEN keeps the server's reason, names the three states that produce it, and names no state the server dropped; fails_when=the registry entry is dropped, leaving RawAPIError's "FORBIDDEN: <msg>" with no remediation, or the remediation still sends a 403 to the billing page; why_new=1.75.0 removed the fourth cause this test was written for; seam=testNewRunner
+func TestWire_ForbiddenKeepsItsReasonAndNamesTheOtherCauses(t *testing.T) {
 	hit, err := refuseAgainst(t, http.StatusForbidden,
 		`{"meta":{"request_id":"r1"},"error":{"code":"FORBIDDEN",`+
-			`"message":"API and MCP access are not available during the free trial. Subscribe to a paid plan to use them.",`+
+			`"message":"This action is unauthorized.",`+
 			`"retriable":false}}`,
-		"products", "list")
+		"bookings", "list")
 	if !hit {
 		t.Fatalf("the request never left: %v", err)
 	}
@@ -423,11 +435,21 @@ func TestWire_TrialRefusalIsNotReadAsAPermissionsProblem(t *testing.T) {
 		t.Fatalf("want *invpkg.ForbiddenError, got %T: %v", err, err)
 	}
 	msg := userMessage(t, err)
-	if !strings.Contains(msg, "Subscribe to a paid plan") {
+	if !strings.Contains(msg, "This action is unauthorized.") {
 		t.Errorf("UserMessage() = %q, want the server's own reason", msg)
 	}
 	if !strings.Contains(msg, "whoami") {
 		t.Errorf("UserMessage() = %q, want the remediation for the ability cause too", msg)
+	}
+	if !strings.Contains(msg, "Settings → Users") {
+		t.Errorf("UserMessage() = %q, want the remediation for the role-permission cause, which is this refusal", msg)
+	}
+	// Spec 1.75.0: nothing on this API is lifted by subscribing any more, so a
+	// 403 must not point at billing.
+	for _, gone := range []string{"free trial", "subscrib", "paid plan"} {
+		if strings.Contains(msg, gone) {
+			t.Errorf("UserMessage() = %q, want no mention of %q — 1.75.0 removed that cause", msg, gone)
+		}
 	}
 }
 

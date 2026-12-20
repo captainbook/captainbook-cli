@@ -282,7 +282,7 @@ The server emits a stable `code` string in every error envelope. The CLI maps ea
 |------|------|
 | `UNAUTHENTICATED` | Token missing, invalid, or expired. |
 | `ABILITY_MISSING` | Token valid, but lacks the required ability (`cli:write` / `cli:cs`). Raised by the CLI's own preflight, before the request; the server spells the same refusal `FORBIDDEN`, and this code is absent from the spec's catalogue. |
-| `FORBIDDEN` | 403, and FOUR states produce it, each with a different fix: the token is not scoped to the ability the route needs (the message names it), the user the token was issued to lacks the role permission the web UI requires, the request crossed tenants, or — since spec 1.58.0 — the account is still on its unpaid free trial, which closes every endpoint until it subscribes to a paid plan. Read the message before touching token scopes; no scope or role change lifts the trial one. |
+| `FORBIDDEN` | 403, and THREE states produce it, each with a different fix: the token is not scoped to the ability the route needs (the message names it), the user the token was issued to lacks the role permission the web UI requires, or the request crossed tenants. Read the message before touching token scopes. A fourth state — an account on its unpaid free trial — was added in spec 1.58.0 and **removed in 1.75.0**: a trial is no longer refused anywhere on this API, so nothing here is lifted by subscribing, and a 403 is a permissions answer again. `PLAN_LIMIT_REACHED` is the only 403 that is about the account rather than the caller. |
 | `VALIDATION_FAILED` | Request body violates schema; `errors[]` lists field paths. |
 | `IDEMPOTENCY_CONFLICT` | Same key, different body. |
 | `IDEMPOTENCY_IN_PROGRESS` | Same key still executing on the server. |

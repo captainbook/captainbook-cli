@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Statistics API
-  version: 1.7.0
+  version: 1.8.0
   description: |
     Analytics and reporting API for CaptainBook booking platform.
     Provides revenue, bookings, products, resources, customers, channels,
@@ -1034,7 +1034,7 @@ components:
                 type: string
                 example: Unauthenticated.
     Forbidden:
-      description: User lacks `view_reports` permission, the plan does not include statistics, or the account is still on its free trial (API access needs a paid plan)
+      description: User lacks `view_reports` permission, or the plan does not include statistics. An account on its free trial is not refused (since 1.8.0; 1.7.0 and earlier refused it)
       content:
         application/json:
           schema:
