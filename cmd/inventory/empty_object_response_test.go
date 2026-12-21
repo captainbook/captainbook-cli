@@ -25,6 +25,7 @@ package inventory
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -45,20 +46,37 @@ func runTree(t *testing.T, handler http.HandlerFunc, args ...string) (stdout, st
 		sharedRunner = prevShared
 	})
 
+	// Both the cobra tree and the Runner are pointed at the SAME buffers, which
+	// is what the production wiring does: PersistentPreRunE assigns
+	// `runner.Out = cmd.OutOrStdout()`, and `Runner.Err` is the CLI's stderr
+	// sink (os.Stderr in newRunner).
+	//
+	// An earlier version merged the runner's own buffers into these afterwards
+	// when they differed. That is backwards: merging ABSORBS a rewiring instead
+	// of surfacing it, so a command writing to a writer nothing drains would
+	// still have looked fine here. The post-run checks below are the assertion
+	// that was wanted.
 	var out, errBuf bytes.Buffer
+	runner.Out = &out
+	runner.Err = &errBuf
+
 	root := Cmd()
 	root.SetArgs(args)
 	root.SetOut(&out)
 	root.SetErr(&errBuf)
 	err = root.Execute()
-	// The runner writes the rendered body to its own Out, which the tree points
-	// at cmd.OutOrStdout(); read both so a change in that wiring shows up as a
-	// failure here rather than as a silently empty assertion.
-	if b, ok := runner.Out.(*bytes.Buffer); ok && b != &out {
-		out.Write(b.Bytes())
+
+	// Check the writers on sharedRunner, NOT on the local template. Cmd() binds
+	// every command to the sharedRunner singleton and PersistentPreRunE COPIES
+	// into it (`*sharedRunner = *r`), so the Runner the commands actually write
+	// through is that singleton — asserting on the local one can never fail and
+	// would be a second way of not checking.
+	if sharedRunner.Out != io.Writer(&out) {
+		t.Fatalf("the tree repointed Runner.Out away from the buffer under test; "+
+			"everything rendered went somewhere this test cannot see (%T)", sharedRunner.Out)
 	}
-	if b, ok := runner.Err.(*bytes.Buffer); ok && b != &errBuf {
-		errBuf.Write(b.Bytes())
+	if sharedRunner.Err != io.Writer(&errBuf) {
+		t.Fatalf("the tree repointed Runner.Err away from the buffer under test (%T)", sharedRunner.Err)
 	}
 	return out.String(), errBuf.String(), err
 }
@@ -217,7 +235,29 @@ func TestWire_DryRunDiffWithEmptyBeforeStillRenders(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatalf("dry-run failed: %v", err)
 	}
-	if !strings.Contains(out.String(), "capacity") {
-		t.Errorf("the diff rendered nothing; the field being added is invisible\nstdout: %s", out.String())
+	got := out.String()
+	// Assert the TABLE rendering, not merely the word "capacity" — the response
+	// body contains `"capacity":10`, so a command that ignored --format and
+	// dumped the JSON would satisfy a substring check and leave this
+	// table-only regression undetected.
+	//
+	// `(unset)  →  10` is the strongest line available: it is the renderer's
+	// created-field form, so it proves `before` arrived as an empty DICTIONARY
+	// rather than being dropped. A render that lost the envelope prints nothing
+	// at all, and one that mistook the empty `before` for an absent one could
+	// not describe the field as created.
+	for _, want := range []string{
+		"Dry-run preview for Availability (would_apply: true):",
+		"- capacity:  (unset)  →  10",
+		"Run without --dry-run to apply.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("table output is missing %q\nstdout: %s", want, got)
+		}
+	}
+	// And reject the JSON rendering outright, so --format table being ignored
+	// fails here rather than passing on a coincidence.
+	if strings.Contains(got, `"would_apply"`) || strings.Contains(got, `"diff"`) {
+		t.Errorf("--format table rendered the raw JSON body\nstdout: %s", got)
 	}
 }

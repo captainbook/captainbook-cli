@@ -58,6 +58,7 @@ package inventory
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -221,6 +222,73 @@ func normalizeFlatError(body []byte) ([]byte, bool) {
 	return out, true
 }
 
+// bodyBufferLimit bounds what the two response adapters hold in memory. It is
+// NOT a cap on the response: a body past it is streamed through untouched
+// rather than truncated. See bufferBody.
+const bodyBufferLimit = 10 << 20
+
+// bufferBody reads a response body into memory so an adapter can inspect it,
+// and reports whether what it got is the WHOLE body.
+//
+// `complete` is false when the body is longer than limit. That distinction is
+// the entire point of this helper. `io.ReadAll(io.LimitReader(body, limit))`
+// returns a short read and a nil error, so the obvious spelling silently drops
+// everything past the limit and hands the caller a prefix that looks like a
+// successful read — and before these adapters existed the generated client read
+// 2xx bodies with no limit at all, so a 10 MB `GET /bookings` page decoded fine.
+// Capping it here would have been a regression introduced by a bug fix.
+//
+// The original body is NOT closed. The caller decides: restoreBuffered when the
+// bytes are all there, or streamRest to hand back the prefix followed by the
+// unread remainder.
+func bufferBody(body io.Reader, limit int) (buf []byte, complete bool, readErr error) {
+	// limit+1 is how the overflow is detected at all: reading exactly limit
+	// bytes is indistinguishable from a body that is exactly that long.
+	buf, readErr = io.ReadAll(io.LimitReader(body, int64(limit)+1))
+	return buf, len(buf) <= limit, readErr
+}
+
+// restoreBuffered hands back bytes already read, preserving a terminal read
+// error so a failed transfer stays visible.
+//
+// Without the error the caller sees a clean EOF on a body whose transfer
+// failed, and when the bytes that did arrive happen to form complete JSON — a
+// truncated list page often does — decoding SUCCEEDS on a partial response. The
+// caller then acts on a page that is missing rows and has nothing to tell it so.
+//
+// No retry is attempted here: these bodies answer mutations the server may
+// already have applied.
+func restoreBuffered(buf []byte, readErr error) io.ReadCloser {
+	if readErr == nil {
+		return io.NopCloser(bytes.NewReader(buf))
+	}
+	return io.NopCloser(io.MultiReader(bytes.NewReader(buf), errReader{err: readErr}))
+}
+
+// streamRest hands back the buffered prefix followed by whatever is still on the
+// wire, so a body too large to inspect passes through byte-for-byte instead of
+// being cut at the buffer limit. Closing it closes the original.
+func streamRest(buf []byte, rest io.ReadCloser) io.ReadCloser {
+	return &joinedBody{
+		Reader: io.MultiReader(bytes.NewReader(buf), rest),
+		closer: rest,
+	}
+}
+
+// errReader yields a fixed error and no bytes, so MultiReader can replay a
+// terminal read failure after the bytes that preceded it.
+type errReader struct{ err error }
+
+func (e errReader) Read([]byte) (int, error) { return 0, e.err }
+
+// joinedBody is a Reader with someone else's Closer.
+type joinedBody struct {
+	io.Reader
+	closer io.Closer
+}
+
+func (b *joinedBody) Close() error { return b.closer.Close() }
+
 // emptyObjectKeys are the response fields the spec declares as a DICTIONARY —
 // `type: object` with `additionalProperties`, or with no `properties` at all —
 // which is the shape PHP's `json_encode` renders as `[]` rather than `{}` when
@@ -318,10 +386,20 @@ func (r *emptyObjectNormalizerRT) RoundTrip(req *http.Request) (*http.Response, 
 		return resp, nil
 	}
 
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	body, complete, readErr := bufferBody(resp.Body, bodyBufferLimit)
+	if !complete {
+		// Past the buffer limit, so there is no whole document to rewrite. Hand
+		// back everything — the prefix already read plus the rest of the stream
+		// — rather than the prefix alone. A body this size has no empty
+		// dictionary problem worth cutting a response in half for.
+		resp.Body = streamRest(body, resp.Body)
+		return resp, nil
+	}
 	resp.Body.Close()
 	if readErr != nil {
-		resp.Body = io.NopCloser(bytes.NewReader(body))
+		// The transfer failed. Rewriting a partial body would hide that behind
+		// JSON that may well parse.
+		resp.Body = restoreBuffered(body, readErr)
 		return resp, nil
 	}
 
@@ -330,7 +408,7 @@ func (r *emptyObjectNormalizerRT) RoundTrip(req *http.Request) (*http.Response, 
 		resp.Header.Del("Content-Length")
 		resp.ContentLength = int64(len(body))
 	}
-	resp.Body = io.NopCloser(bytes.NewReader(body))
+	resp.Body = restoreBuffered(body, nil)
 	return resp, nil
 }
 
@@ -355,9 +433,15 @@ func normalizeEmptyObjects(body []byte) ([]byte, bool) {
 	if dec.Decode(&doc) != nil {
 		return nil, false
 	}
-	// Trailing content means this is not the single JSON document the rest of
-	// the pipeline assumes; leave it alone rather than re-emit a prefix of it.
-	if dec.More() {
+	// Require end of input. dec.More() is NOT that test — it reports whether
+	// another element follows inside the container being parsed, so it answers
+	// false for the next byte being `]` or `}`. A body spelled
+	// `{"data":{"notes":[]}}]` therefore passed it, and this function re-emitted
+	// the valid prefix: malformed JSON the server sent, silently repaired into a
+	// different document the caller then trusted. A second Decode returns io.EOF
+	// for trailing whitespace and an error for anything else.
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return nil, false
 	}
 
@@ -380,9 +464,24 @@ func rewriteEmptyObjects(v any) (any, bool) {
 	case map[string]any:
 		changed := false
 		for k, child := range x {
-			if arr, ok := child.([]any); ok && len(arr) == 0 && emptyObjectKeys[k] {
-				x[k] = map[string]any{}
-				changed = true
+			if emptyObjectKeys[k] {
+				// A listed key IS a free-form dictionary, so this is both the
+				// position to fix and the boundary to stop at. Normalize the
+				// value when the server spelled the empty dictionary `[]`, then
+				// do NOT descend: everything inside is server-defined data at
+				// positions no schema declares, and the containers that hold it
+				// are `map[string]interface{}` — they accept any JSON value, so
+				// there is nothing in there this layer could be fixing.
+				//
+				// Descending was over-reach with a concrete cost. `error.details`
+				// is `field -> [messages]`, so a refusal carrying
+				// `{"capacity":["too low"],"notes":[]}` had `notes` rewritten to
+				// `{}`: a type change in a position the SERVER defines, on a key
+				// that is a dictionary somewhere else entirely.
+				if arr, ok := child.([]any); ok && len(arr) == 0 {
+					x[k] = map[string]any{}
+					changed = true
+				}
 				continue
 			}
 			if fixed, c := rewriteEmptyObjects(child); c {
@@ -549,20 +648,31 @@ func (r *responseLogRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Buffer so the size is the real one. A Content-Length header is absent on
 	// every chunked response, and reporting "unknown" for the bodies most worth
 	// measuring would leave the gap this layer exists to close.
-	var size int
+	//
+	// A debugging aid must not change what the command receives, which rules out
+	// the two shapes io.ReadAll invites: truncating a body past the buffer limit,
+	// and swallowing a terminal read error. Over the limit the size is reported
+	// as a floor and the remainder is streamed through.
+	size := "0B"
 	if resp.Body != nil {
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+		body, complete, readErr := bufferBody(resp.Body, bodyBufferLimit)
+		if !complete {
+			resp.Body = streamRest(body, resp.Body)
+			fmt.Fprintf(r.verboseW, "← %s (%s, >%s)\n",
+				resp.Status, elapsed.Round(time.Millisecond), formatBytes(bodyBufferLimit))
+			return resp, nil
+		}
 		resp.Body.Close()
-		resp.Body = io.NopCloser(bytes.NewReader(body))
-		size = len(body)
+		resp.Body = restoreBuffered(body, readErr)
+		size = formatBytes(len(body))
 		if readErr != nil {
 			fmt.Fprintf(r.verboseW, "← %s (%s, %s read before error: %v)\n",
-				resp.Status, elapsed.Round(time.Millisecond), formatBytes(size), readErr)
+				resp.Status, elapsed.Round(time.Millisecond), size, readErr)
 			return resp, nil
 		}
 	}
 	fmt.Fprintf(r.verboseW, "← %s (%s, %s)\n",
-		resp.Status, elapsed.Round(time.Millisecond), formatBytes(size))
+		resp.Status, elapsed.Round(time.Millisecond), size)
 	return resp, nil
 }
 
