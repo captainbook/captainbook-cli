@@ -962,3 +962,365 @@ func TestNew_InstallsFlatErrorNormalizer(t *testing.T) {
 		t.Errorf("error.message = %v, want %q — the normalizer is missing from New()'s chain", probe.Error["message"], reason)
 	}
 }
+
+// --- emptyObjectNormalizerRT -------------------------------------------------
+//
+// These cover the rewrite itself. The pairing with the spec lives in
+// empty_object_spec_drift_test.go; what is asserted here is behaviour the spec
+// cannot describe: that a body needing no rewrite comes back byte-for-byte, and
+// that a rewritten one does not quietly mangle the values it carried past.
+
+// TestNormalizeEmptyObjects_RewritesDictionaryFields is the reported bug,
+// reduced: a bulk-update dry-run whose preview carried two empty dictionaries.
+func TestNormalizeEmptyObjects_RewritesDictionaryFields(t *testing.T) {
+	in := []byte(`{"data":{"would_apply":true,"total_matched":31,"skip_reasons":[],"notes":[]},"meta":{"request_id":"r1"}}`)
+	out, ok := normalizeEmptyObjects(in)
+	if !ok {
+		t.Fatal("expected a rewrite")
+	}
+	var got struct {
+		Data struct {
+			WouldApply   bool           `json:"would_apply"`
+			TotalMatched int            `json:"total_matched"`
+			SkipReasons  map[string]int `json:"skip_reasons"`
+			Notes        map[string]int `json:"notes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("rewritten body still does not decode: %v\n%s", err, out)
+	}
+	if !got.Data.WouldApply || got.Data.TotalMatched != 31 {
+		t.Errorf("preview lost: %+v", got.Data)
+	}
+	if got.Data.SkipReasons == nil || len(got.Data.SkipReasons) != 0 {
+		t.Errorf("skip_reasons = %v, want an empty map", got.Data.SkipReasons)
+	}
+	if got.Data.Notes == nil || len(got.Data.Notes) != 0 {
+		t.Errorf("notes = %v, want an empty map", got.Data.Notes)
+	}
+}
+
+// TestNormalizeEmptyObjects_PassesCleanBodiesThroughUntouched pins the
+// byte-for-byte contract. `-f json` echoes the server's bytes, so re-marshalling
+// a body that needed no fix would reorder every object's keys for nothing — and
+// would make this layer visible on the happy path, which is how a response
+// adapter earns a reputation it cannot pay off.
+func TestNormalizeEmptyObjects_PassesCleanBodiesThroughUntouched(t *testing.T) {
+	for _, body := range []string{
+		`{"data":{"skip_reasons":{"has_active_bookings":2},"notes":{}},"meta":{"request_id":"r1"}}`,
+		`{"data":{"side_effects":[],"guests":[]},"meta":{"request_id":"r1"}}`,
+		`{"data":[],"meta":{"request_id":"r1"}}`,
+		`not json at all`,
+	} {
+		if out, ok := normalizeEmptyObjects([]byte(body)); ok {
+			t.Errorf("body %q was rewritten to %q; it needed no fix", body, out)
+		}
+	}
+}
+
+// TestNormalizeEmptyObjects_LeavesNonEmptyArraysAlone is the safety property the
+// whole name-keyed design rests on: only an EMPTY array is ever touched, so the
+// worst a wrong name can do is turn one spelling of "nothing" into another.
+func TestNormalizeEmptyObjects_LeavesNonEmptyArraysAlone(t *testing.T) {
+	in := []byte(`{"data":{"details":["a","b"],"notes":[]}}`)
+	out, ok := normalizeEmptyObjects(in)
+	if !ok {
+		t.Fatal("expected a rewrite (notes is empty)")
+	}
+	var got struct {
+		Data struct {
+			Details []string       `json:"details"`
+			Notes   map[string]int `json:"notes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("decode rewritten body: %v\n%s", err, out)
+	}
+	if len(got.Data.Details) != 2 {
+		t.Errorf("non-empty array under a listed key was altered: %v", got.Data.Details)
+	}
+}
+
+// TestNormalizeEmptyObjects_PreservesNumbersExactly is why the decoder runs with
+// UseNumber. Decoded into interface{} the default way, every number becomes a
+// float64, and re-marshalling a 19-digit id emits 1.0000000000000002e+18 — this
+// layer would hand back a body that decodes cleanly and names a different row.
+func TestNormalizeEmptyObjects_PreservesNumbersExactly(t *testing.T) {
+	in := []byte(`{"data":{"availability_id":9007199254740993,"amount":13000.50,"total":1000000,"notes":[]}}`)
+	out, ok := normalizeEmptyObjects(in)
+	if !ok {
+		t.Fatal("expected a rewrite")
+	}
+	for _, want := range []string{"9007199254740993", "13000.50", "1000000"} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("number %s did not survive the round-trip:\n%s", want, out)
+		}
+	}
+}
+
+// TestNormalizeEmptyObjects_RewritesAtEveryDepth covers the positions that are
+// not top-level: a per-row dictionary inside a list, and the diff payload, which
+// is the one the renderer reads. An unparsed `diff.before` is worse than the
+// reported bug rather than equal to it — tryParseDiffEnvelope returns
+// (nil, false) on a decode failure, so the preview renders NOTHING and reports
+// no error at all.
+func TestNormalizeEmptyObjects_RewritesAtEveryDepth(t *testing.T) {
+	in := []byte(`{"data":{"diff":{"before":[],"after":{"capacity":10}},` +
+		`"rows":[{"id":"a","custom_attributes":[]},{"id":"b","custom_attributes":{"x":"y"}}]}}`)
+	out, ok := normalizeEmptyObjects(in)
+	if !ok {
+		t.Fatal("expected a rewrite")
+	}
+	var got struct {
+		Data struct {
+			Diff DiffPayload `json:"diff"`
+			Rows []struct {
+				ID               string            `json:"id"`
+				CustomAttributes map[string]string `json:"custom_attributes"`
+			} `json:"rows"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("decode rewritten body: %v\n%s", err, out)
+	}
+	if got.Data.Diff.Before == nil || len(got.Data.Diff.Before) != 0 {
+		t.Errorf("diff.before = %v, want an empty map", got.Data.Diff.Before)
+	}
+	if got.Data.Diff.After["capacity"] == nil {
+		t.Errorf("diff.after lost its content: %v", got.Data.Diff.After)
+	}
+	if len(got.Data.Rows) != 2 || got.Data.Rows[0].CustomAttributes == nil ||
+		got.Data.Rows[1].CustomAttributes["x"] != "y" {
+		t.Errorf("rows not normalized in place: %+v", got.Data.Rows)
+	}
+}
+
+// TestEmptyObjectNormalizer_RoundTripRewritesAndFixesContentLength drives the
+// round-tripper rather than the helper, because a rewrite that leaves a stale
+// Content-Length behind produces a body the next reader truncates.
+func TestEmptyObjectNormalizer_RoundTripRewritesAndFixesContentLength(t *testing.T) {
+	body := `{"data":{"would_apply":true,"skip_reasons":[]},"meta":{"request_id":"r1"}}`
+	rt := NewEmptyObjectNormalizer(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		h := http.Header{}
+		h.Set("Content-Type", "application/json")
+		h.Set("Content-Length", strconv.Itoa(len(body)))
+		return &http.Response{
+			StatusCode:    200,
+			Header:        h,
+			Body:          io.NopCloser(strings.NewReader(body)),
+			ContentLength: int64(len(body)),
+		}, nil
+	}))
+
+	resp, err := rt.RoundTrip(httptest.NewRequest("POST", "https://x.test/availabilities/bulk-update", nil))
+	if err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if resp.ContentLength != int64(len(got)) {
+		t.Errorf("ContentLength = %d, body is %d bytes", resp.ContentLength, len(got))
+	}
+	if resp.Header.Get("Content-Length") != "" {
+		t.Errorf("stale Content-Length header survived: %q", resp.Header.Get("Content-Length"))
+	}
+	var env struct {
+		Data struct {
+			SkipReasons map[string]int `json:"skip_reasons"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(got, &env); err != nil {
+		t.Fatalf("rewritten body does not decode: %v\n%s", err, got)
+	}
+	if env.Data.SkipReasons == nil {
+		t.Error("skip_reasons is still not a map")
+	}
+}
+
+// TestEmptyObjectNormalizer_IgnoresNonJSON keeps the layer off bodies it has no
+// business reading.
+func TestEmptyObjectNormalizer_IgnoresNonJSON(t *testing.T) {
+	const body = "plain text [] body"
+	rt := NewEmptyObjectNormalizer(roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		h := http.Header{}
+		h.Set("Content-Type", "text/plain")
+		return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}))
+	resp, err := rt.RoundTrip(httptest.NewRequest("GET", "https://x.test/", nil))
+	if err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	got, _ := io.ReadAll(resp.Body)
+	if string(got) != body {
+		t.Errorf("non-JSON body altered: %q", got)
+	}
+}
+
+// --- responseLogRT -----------------------------------------------------------
+
+// TestResponseLog_WritesTheResponseLine is the diagnosis gap from the report:
+// `-v` printed the request and then nothing, so a decode failure was
+// indistinguishable from the server never answering.
+func TestResponseLog_WritesTheResponseLine(t *testing.T) {
+	var log bytes.Buffer
+	body := strings.Repeat("x", 412)
+	rt := &responseLogRT{
+		verbose:  true,
+		verboseW: &log,
+		now:      stepClock(31 * time.Millisecond),
+		next: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{
+				Status:     "200 OK",
+				StatusCode: 200,
+				Header:     http.Header{},
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		}),
+	}
+
+	resp, err := rt.RoundTrip(httptest.NewRequest("POST", "https://x.test/availabilities/bulk-update", nil))
+	if err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	if got := log.String(); got != "← 200 OK (31ms, 412B)\n" {
+		t.Errorf("verbose line = %q", got)
+	}
+	// The body must still be readable by the layer above; buffering it to
+	// measure the size and forgetting to put it back would make -v change what
+	// the command does, which is worse than printing nothing.
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body after logging: %v", err)
+	}
+	if string(got) != body {
+		t.Errorf("body was consumed by the logger: %d of %d bytes survived", len(got), len(body))
+	}
+}
+
+// TestResponseLog_SilentAndNonBufferingWhenOff pins the no-flag path. Reading
+// and re-wrapping every response body to compute a size nobody asked for would
+// make a debugging aid cost something on every call.
+func TestResponseLog_SilentAndNonBufferingWhenOff(t *testing.T) {
+	var log bytes.Buffer
+	original := io.NopCloser(strings.NewReader(`{"data":{}}`))
+	rt := &responseLogRT{
+		verbose:  false,
+		verboseW: &log,
+		next: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{Status: "200 OK", StatusCode: 200, Header: http.Header{}, Body: original}, nil
+		}),
+	}
+	resp, err := rt.RoundTrip(httptest.NewRequest("GET", "https://x.test/", nil))
+	if err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	if log.Len() != 0 {
+		t.Errorf("wrote %q with verbose off", log.String())
+	}
+	if resp.Body != original {
+		t.Error("body was re-wrapped with verbose off; the pass-through should be untouched")
+	}
+}
+
+// TestResponseLog_ReportsTransportErrors covers the other half of the
+// discrimination: "the server never answered" has to look different from "the
+// server answered and the client could not read what it said".
+func TestResponseLog_ReportsTransportErrors(t *testing.T) {
+	var log bytes.Buffer
+	rt := &responseLogRT{
+		verbose:  true,
+		verboseW: &log,
+		now:      stepClock(2 * time.Second),
+		next: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("dial tcp: connection refused")
+		}),
+	}
+	if _, err := rt.RoundTrip(httptest.NewRequest("GET", "https://x.test/", nil)); err == nil {
+		t.Fatal("expected the transport error to surface")
+	}
+	if got := log.String(); !strings.Contains(got, "transport error after 2s") ||
+		!strings.Contains(got, "connection refused") {
+		t.Errorf("verbose line = %q", got)
+	}
+}
+
+// TestResponseLog_DoesNotPrintTheBody is a privacy assertion, not a formatting
+// one. These bodies carry customer names, emails and confirmation codes, and a
+// flag that shows the REQUEST must not start dumping them into terminals and CI
+// logs as a side effect.
+func TestResponseLog_DoesNotPrintTheBody(t *testing.T) {
+	var log bytes.Buffer
+	const secret = "ada.lovelace@example.test"
+	rt := &responseLogRT{
+		verbose:  true,
+		verboseW: &log,
+		now:      stepClock(time.Millisecond),
+		next: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{
+				Status: "200 OK", StatusCode: 200, Header: http.Header{},
+				Body: io.NopCloser(strings.NewReader(`{"data":{"email":"` + secret + `"}}`)),
+			}, nil
+		}),
+	}
+	if _, err := rt.RoundTrip(httptest.NewRequest("GET", "https://x.test/customers/1", nil)); err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	if strings.Contains(log.String(), secret) {
+		t.Errorf("response body leaked into verbose output: %q", log.String())
+	}
+}
+
+// TestNew_InstallsEmptyObjectNormalizerAndResponseLog guards the wiring rather
+// than the layers, for the reason TestNew_InstallsFlatErrorNormalizer records:
+// every unit test above drives its layer through its own stub, and all of them
+// pass just as happily with New() having installed nothing. For the normalizer
+// that mistake puts the reported bug straight back while the whole suite —
+// cmd/inventory included, since its harness installs its own copy — stays green.
+func TestNew_InstallsEmptyObjectNormalizerAndResponseLog(t *testing.T) {
+	var log bytes.Buffer
+	base := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		h := http.Header{}
+		h.Set("Content-Type", "application/json")
+		return &http.Response{
+			Status: "200 OK", StatusCode: 200, Header: h,
+			Body: io.NopCloser(strings.NewReader(`{"data":{"skip_reasons":[],"notes":[]}}`)),
+		}, nil
+	})
+	rt := New(Config{Token: "tok", ExpectedHost: "x.test", Verbose: true, VerboseW: &log}, base)
+
+	req := httptest.NewRequest("POST", "https://x.test/availabilities/bulk-update", nil)
+	resp, err := rt.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	got, _ := io.ReadAll(resp.Body)
+	var env struct {
+		Data struct {
+			SkipReasons map[string]int `json:"skip_reasons"`
+			Notes       map[string]int `json:"notes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(got, &env); err != nil {
+		t.Fatalf("New() did not install the empty-dictionary normalizer: %v\n%s", err, got)
+	}
+	if env.Data.SkipReasons == nil || env.Data.Notes == nil {
+		t.Errorf("dictionaries not normalized: %s", got)
+	}
+	if !strings.Contains(log.String(), "← 200 OK") {
+		t.Errorf("New() did not install the response logger; verbose output was %q", log.String())
+	}
+}
+
+// stepClock returns a now() that advances by step on each call, so an elapsed
+// duration is exact instead of flaky.
+func stepClock(step time.Duration) func() time.Time {
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var n int64
+	return func() time.Time {
+		t := base.Add(time.Duration(n) * step)
+		n++
+		return t
+	}
+}

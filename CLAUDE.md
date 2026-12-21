@@ -38,7 +38,7 @@ direction proves every flag the CLI has exists in the spec, the other proves
 every operation and field the spec has is reachable from the CLI. Neither alone
 can see absence.
 
-Eight things those tests deliberately do NOT prove, each with its own guard:
+Nine things those tests deliberately do NOT prove, each with its own guard:
 
 - **That a value reaches the wire.** A flag can be declared and never wired, and
   both drift directions stay green. `cmd/inventory/wire_capture_test.go` (plus
@@ -137,6 +137,35 @@ Eight things those tests deliberately do NOT prove, each with its own guard:
   keys and ask whether the message without them still names a way out. Raise the
   catalogue floor in that test when the spec grows; a stale floor is how four
   unmapped codes would still have reported "verified".
+- **That the server SPELLS a field the way the spec declares it.** Every
+  direction above reads the spec; none reads a byte the server sent. PHP has one
+  type for a list and a dictionary, so an empty associative array serialises as
+  `[]`, and `[]` fails the generated decode for anything the spec declares
+  `type: object` — at which point `Parse…Response` returns `(nil, err)` and the
+  WHOLE response is discarded, status and body with it. Both drift directions
+  stayed green through this for every release: `skip_reasons` is declared, typed
+  and reachable, and `bulk-update … --dry-run` could not preview a bulk change on
+  any setting, on any version, because the only thing it printed was
+  `json: cannot unmarshal array into Go struct field .data.skip_reasons of type
+  map[string]int`. Three properties make the class nastier than it looks. The
+  COMMIT path was unaffected (the 202 schema declares no dictionary), so the
+  broken half was the safe half. `error.details` is `additionalProperties: true`
+  on every refusal the spec declares, so one `[]` there replaces the server's
+  sentence with a type error on any endpoint at all. And `diff.before` fails
+  SILENTLY — `tryParseDiffEnvelope` returns `(nil, false)`, so the preview
+  renders nothing, exits 0 and gives the operator no reason to distrust it.
+  `emptyObjectNormalizerRT` in `internal/inventory/transport.go` rewrites `[]`
+  to `{}` by key name, pinned in both directions by
+  `internal/inventory/empty_object_spec_drift_test.go` — the spec→list direction
+  is the one a sync trips, because a new `additionalProperties` field is a
+  latent undecodable response and every fixture in this repo spells an empty
+  dictionary the way the spec says rather than the way the server does. The
+  rewrite keys on a NAME, which only holds because no response field shares a
+  name with an array: `guests` and `answers` are dictionaries on
+  `StoreBookingRequest` and arrays on `Booking`, so the walk reads responses
+  ONLY. Widening it to `components/schemas` — the obvious simplification — would
+  rewrite an empty guest list into `{}`. A struct-shaped object sent empty is
+  still out of reach and is documented as such, not guarded.
 
 ### Regenerating the inventory client
 
