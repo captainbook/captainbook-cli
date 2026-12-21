@@ -55,10 +55,21 @@ func fakeServer(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *Runn
 	// while the user got `json: cannot unmarshal string into Go struct field
 	// ErrorEnvelope.error`.
 	//
+	// The empty-dictionary normalizer is installed for exactly the same reason
+	// and would have been missed for exactly the same one: PHP renders an empty
+	// associative array as `[]`, generated decoding rejects that for a field the
+	// spec declares `type: object`, and the whole response — 200 status, body and
+	// all — is thrown away before this package sees it. Every test here would
+	// pass while `bulk-update … --dry-run` printed nothing but `json: cannot
+	// unmarshal array into Go struct field .data.skip_reasons of type
+	// map[string]int`.
+	//
 	// The rest of the chain is still absent here — idempotency minting, URL
 	// validation and retry are exercised by internal/inventory/transport_test.go
 	// against their own stubs. That split is recorded in TODOS.md.
-	httpClient := &http.Client{Transport: invpkg.NewFlatErrorNormalizer(nil)}
+	httpClient := &http.Client{
+		Transport: invpkg.NewEmptyObjectNormalizer(invpkg.NewFlatErrorNormalizer(nil)),
+	}
 	client, err := gen.NewClientWithResponses(srv.URL, gen.WithHTTPClient(httpClient))
 	if err != nil {
 		t.Fatalf("build gen client: %v", err)
