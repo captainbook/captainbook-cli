@@ -1788,7 +1788,6 @@ func tryParseDiffEnvelope(body []byte) (*invpkg.DiffEnvelope, bool) {
 		return nil, false
 	}
 	cp := env.Data
-	cp.Totals = invpkg.ParseBulkTotals(body)
 	return &cp, true
 }
 

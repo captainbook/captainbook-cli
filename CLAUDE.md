@@ -117,7 +117,11 @@ Nine things those tests deliberately do NOT prove, each with its own guard:
   "(no field changes)" over `would_update: 200` until 1.76.0 made the pricing
   listing a byte-budgeted sample and the gap was found. They are `Totals` on
   `DiffEnvelope`, decoded by `ParseBulkTotals` SEPARATELY so a mis-shaped count
-  drops the block rather than the diff.
+  drops the block rather than the diff, and attached PER COMMAND
+  (`attachRangeTotals`), never in the shared parser: `data.notes` is also one
+  departure's `departure_spans_days` and a product's readiness codes, and a
+  generic parse printed those under "the whole range". A new range command
+  must opt in, or it renders "(no field changes)" again.
 - **That a refusal the spec DELETED is gone from the client.** Every direction
   above reads what the spec HAS. 1.75.0 removed one — the trial `403` that
   1.58.0 had put on every endpoint — and the whole suite stayed green, because

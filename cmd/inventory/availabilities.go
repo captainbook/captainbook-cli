@@ -274,6 +274,7 @@ func bulkDeleteDef() CommandDef {
 				return &RunResult{WireBody: raw}, err
 			}
 			res, perr := ParseGenResponse(resp.Body, resp.HTTPResponse, "Availability", "")
+			attachRangeTotals(res, resp.Body)
 			if res != nil {
 				res.WireBody = raw
 				// A delete that matched nothing answers 200, and on a
@@ -293,6 +294,22 @@ func bulkDeleteDef() CommandDef {
 			}
 			return res, perr
 		},
+	}
+}
+
+// attachRangeTotals puts a range operation's counts on its diff envelope so the
+// table render can show them.
+//
+// Called by the three commands whose dry run returns RANGE aggregates
+// (bulk-update, bulk-delete, create-rule) and by nothing else, on purpose. The
+// same key names mean other things elsewhere: `data.notes` on a single
+// departure create is `departure_spans_days`, the length of ONE departure, and
+// on products create-bookable it is the readiness codes of one product. Parsing
+// totals generically in tryParseDiffEnvelope printed both under a heading that
+// calls them "the whole range".
+func attachRangeTotals(res *RunResult, body []byte) {
+	if res != nil && res.DiffEnv != nil {
+		res.DiffEnv.Totals = invpkg.ParseBulkTotals(body)
 	}
 }
 
@@ -820,6 +837,7 @@ func availabilitiesDefs() []CommandDef {
 					return &RunResult{WireBody: body}, err
 				}
 				res, err := ParseGenResponse(resp.Body, resp.HTTPResponse, "Availability", "")
+				attachRangeTotals(res, resp.Body)
 				if res != nil {
 					res.WireBody = body
 				}
@@ -1203,6 +1221,7 @@ func bulkUpdateDef(settingName, short, long string, perSettingFlags []FlagDef, n
 				return &RunResult{WireBody: raw}, err
 			}
 			res, err := ParseGenResponse(resp.Body, resp.HTTPResponse, "Availability", "")
+			attachRangeTotals(res, resp.Body)
 			if res != nil {
 				res.WireBody = raw
 			}

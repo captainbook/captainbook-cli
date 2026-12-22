@@ -103,9 +103,12 @@ type DiffEnvelope struct {
 	// pricing preview as a bare listing — the one thing spec 1.76.0 says never
 	// to read the range from, now that the listing is cut to a byte budget.
 	//
-	// Not decoded with the rest of the envelope (`json:"-"`): ParseBulkTotals
-	// reads it separately, so a `data.notes` of some other shape on some other
-	// endpoint cannot take the diff down with it.
+	// Not decoded with the rest of the envelope (`json:"-"`), and not by the
+	// shared parser at all: only the range commands (bulk-update, bulk-delete,
+	// create-rule) attach it, via attachRangeTotals. The key names are not
+	// range-specific — `data.notes` is one departure's `departure_spans_days`
+	// on a single create and a product's readiness codes on create-bookable —
+	// so parsing it everywhere relabelled those as "the whole range".
 	Totals *BulkTotals `json:"-"`
 }
 
@@ -117,8 +120,8 @@ type BulkTotals struct {
 	WouldUpdate  *int64 `json:"would_update"`
 	WouldCreate  *int64 `json:"would_create"`
 	WouldSkip    *int64 `json:"would_skip"`
-	// SkipReasons and Notes are dictionaries of counts in every schema that
-	// declares them at this level (bulk-update, create-rule).
+	// SkipReasons and Notes are dictionaries of counts on bulk-update and
+	// create-rule.
 	SkipReasons map[string]int64 `json:"skip_reasons"`
 	Notes       map[string]int64 `json:"notes"`
 

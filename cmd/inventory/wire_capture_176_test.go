@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -67,19 +68,21 @@ func TestWire_PricingPreviewRendersTheRangeNotJustTheListing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the preview failed: %v", err)
 	}
+	// Whole lines, not substrings: "matched:        2" is a substring of
+	// "matched:        240", and the untruncated test below expects the 2.
 	for _, want := range []string{
-		"matched:        240",
-		"price changes:  180",
-		"not refusal-aware",
-		"would skip:     0", // a zero is a finding; absent and zero must stay apart
-		"Listing cut: the rows above show 2 of 240 matched slot(s)",
-		"never read the range from its length",
-		"av_1", // the sample still renders
+		"  matched:        240",
+		"  would update:   240",
+		"  price changes:  180 (not refusal-aware: may include slots counted under would skip)",
+		"  would skip:     0", // a zero is a finding; absent and zero must stay apart
+		"  Listing cut: the rows above show 2 of 240 matched slot(s). It is cut to a size budget, " +
+			"so the more price tiers you write the fewer it shows; never read the range from its length.",
 		"Run without --dry-run to apply.",
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("table preview missing %q\n--- output ---\n%s", want, out)
-		}
+		requireLine(t, out, want)
+	}
+	if !strings.Contains(out, `"id":"av_1"`) {
+		t.Errorf("the sample listing no longer renders\n--- output ---\n%s", out)
 	}
 	// `[]` dictionaries normalise to empty maps and must not print a heading
 	// with nothing under it.
@@ -96,15 +99,21 @@ func TestWire_PricingPreviewRendersTheRangeNotJustTheListing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the JSON preview failed: %v", err)
 	}
-	var parsed struct {
-		Data map[string]any `json:"data"`
-	}
-	if jerr := json.Unmarshal([]byte(outJSON), &parsed); jerr != nil {
+	// The whole body, not a few keys: a renderer that rewrote it could drop
+	// `diff` or `total_changed` and a key-by-key check would never notice. The
+	// expectation is the server body after the transport's empty-dictionary
+	// normalisation, which is the one rewrite this path is supposed to make.
+	want := strings.NewReplacer(`"skip_reasons":[]`, `"skip_reasons":{}`, `"notes":[]`, `"notes":{}`).
+		Replace(pricingPreviewTruncated)
+	var gotV, wantV any
+	if jerr := json.Unmarshal([]byte(outJSON), &gotV); jerr != nil {
 		t.Fatalf("json output is not JSON: %q", outJSON)
 	}
-	if parsed.Data["preview_limit"] != float64(2) || parsed.Data["preview_truncated"] != true ||
-		parsed.Data["total_matched"] != float64(240) {
-		t.Errorf("JSON preview lost the counts: %v", parsed.Data)
+	if jerr := json.Unmarshal([]byte(want), &wantV); jerr != nil {
+		t.Fatalf("bad expectation: %v", jerr)
+	}
+	if !reflect.DeepEqual(gotV, wantV) {
+		t.Errorf("JSON preview is not the server body\n got: %s\nwant: %s", outJSON, want)
 	}
 	if strings.Contains(outJSON, "Listing cut") {
 		t.Errorf("table prose leaked into JSON output: %q", outJSON)
@@ -126,9 +135,7 @@ func TestWire_PricingPreviewNotTruncatedSaysNothingAboutCutting(t *testing.T) {
 	if strings.Contains(out, "Listing cut") {
 		t.Errorf("an untruncated preview claims its listing was cut\n--- output ---\n%s", out)
 	}
-	if !strings.Contains(out, "matched:        2") {
-		t.Errorf("totals missing from an untruncated preview\n--- output ---\n%s", out)
-	}
+	requireLine(t, out, "  matched:        2")
 }
 
 // TestWire_NonPricingBulkPreviewShowsCountsNotNoChanges is the setting where
@@ -164,15 +171,14 @@ func TestWire_NonPricingBulkPreviewShowsCountsNotNoChanges(t *testing.T) {
 		t.Fatalf("dry_run on the wire = %v; a preview without it is a live bulk write", gotDryRun)
 	}
 	for _, want := range []string{
-		"matched:        240",
-		"would update:   200",
-		"would skip:     40",
-		"capacity_below_booked: 40",
-		"read the totals below",
+		"  (this preview lists no per-row changes; read the totals below)",
+		"  matched:        240",
+		"  would update:   200",
+		"  would skip:     40",
+		"  skip reasons:",
+		"    capacity_below_booked: 40",
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("capacity preview missing %q\n--- output ---\n%s", want, out)
-		}
+		requireLine(t, out, want)
 	}
 	for _, unwanted := range []string{"(no field changes)", "Listing cut", "price changes:"} {
 		if strings.Contains(out, unwanted) {
@@ -203,4 +209,100 @@ func runWithRunner(t *testing.T, runner *Runner, args ...string) string {
 		t.Fatalf("command failed: %v", err)
 	}
 	return buf.String()
+}
+
+// requireLine fails unless out contains want as a complete line. A substring
+// check on a count passes for any number that starts with the expected digits.
+func requireLine(t *testing.T, out, want string) {
+	t.Helper()
+	for _, line := range strings.Split(out, "\n") {
+		if line == want {
+			return
+		}
+	}
+	t.Errorf("output has no line %q\n--- output ---\n%s", want, out)
+}
+
+// TestWire_RangeTotalsRenderOnEveryRangeDryRun covers the other two commands
+// whose preview is a range aggregate. Totals are attached per command, not in
+// the shared parser, so each one has to opt in and each one is asserted.
+//
+// Value: protects=bulk-delete and create-rule dry runs render their range counts in table output; fails_when=either command stops calling attachRangeTotals, leaving "(no field changes)" over a preview that deletes or creates hundreds of departures; why_new=Totals moved from the shared parser to a per-command opt-in, which is only as complete as its call sites; seam=testNewRunner+fakeServer
+func TestWire_RangeTotalsRenderOnEveryRangeDryRun(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		args []string
+		want []string
+	}{
+		{
+			name: "bulk-delete",
+			body: `{"meta":{"request_id":"r1"},"data":{"would_apply":true,"diff":null,"side_effects":[],"total_matched":31}}`,
+			args: []string{"availabilities", "bulk-delete",
+				"--product-option-id", "88", "--from", "2026-07-01", "--to", "2026-08-01"},
+			want: []string{"  matched:        31"},
+		},
+		{
+			name: "create-rule",
+			body: `{"meta":{"request_id":"r1"},"data":{"would_apply":true,"diff":null,"side_effects":[],` +
+				`"total_matched":172,"would_create":154,"skip_reasons":{"already_exists":18},` +
+				`"notes":{"other_departures_exist":154}}}`,
+			args: []string{"availabilities", "create-rule",
+				"--product-option-id", "88", "--start-date", "2026-07-01", "--end-date", "2026-12-31",
+				"--weekdays", "1,2,3,4,5", "--start-time", "07:00", "--end-time", "08:00", "--capacity", "10"},
+			want: []string{
+				"  matched:        172",
+				"  would create:   154",
+				"    already_exists: 18",
+				"    other_departures_exist: 154",
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out, hit, err := runAgainst(t, http.StatusOK, tc.body,
+				append(append([]string{}, tc.args...), "--dry-run", "--format", "table")...)
+			if !hit {
+				t.Fatal("the preview never reached the server")
+			}
+			if err != nil {
+				t.Fatalf("the preview failed: %v", err)
+			}
+			for _, w := range tc.want {
+				requireLine(t, out, w)
+			}
+			if strings.Contains(out, "(no field changes)") {
+				t.Errorf("a range preview says \"(no field changes)\"\n--- output ---\n%s", out)
+			}
+		})
+	}
+}
+
+// TestWire_SingleDepartureNotesAreNotRangeTotals pins the scoping. A single
+// departure create answers `notes.departure_spans_days` — the length of ONE
+// departure, which the spec says is never a range — and the products
+// create-bookable preview answers readiness codes under the same key. Neither
+// may appear under a heading calling it "the whole range".
+//
+// Value: protects=a non-range dry run renders no Totals block even when data carries notes; fails_when=totals are parsed in the shared tryParseDiffEnvelope again, relabelling one departure's span as a range count; why_new=the first version of this sync did exactly that (CodeRabbit, PR #38); seam=testNewRunner+fakeServer
+func TestWire_SingleDepartureNotesAreNotRangeTotals(t *testing.T) {
+	body := `{"meta":{"request_id":"r1"},"data":{"would_apply":true,"side_effects":[],` +
+		`"diff":{"before":{},"after":{"date":"2026-07-01","capacity":10}},` +
+		`"notes":{"departure_spans_days":3}}}`
+	out, hit, err := runAgainst(t, http.StatusOK, body,
+		"availabilities", "create",
+		"--product-option-id", "88", "--date", "2026-07-01",
+		"--start-time", "09:00", "--end-time", "10:00", "--capacity", "10",
+		"--day-count", "3", "--dry-run", "--format", "table")
+	if !hit {
+		t.Fatal("the preview never reached the server")
+	}
+	if err != nil {
+		t.Fatalf("the preview failed: %v", err)
+	}
+	for _, unwanted := range []string{"Totals", "whole range", "departure_spans_days"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("single-departure preview carries %q\n--- output ---\n%s", unwanted, out)
+		}
+	}
 }
