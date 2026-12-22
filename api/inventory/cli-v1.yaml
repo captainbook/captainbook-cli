@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Inventory CLI API
-  version: 1.75.0
+  version: 1.76.0
   description: |
     Internal HTTP JSON API serving the CaptainBook inventory CLI client
     (which lives in a separate repository). Primary consumer is Claude Code
@@ -165,6 +165,17 @@ info:
     known consumer; breaking changes ship here without a major bump and are
     marked **Breaking** below. The URL major (`/api/v1/cli`) is a separate axis
     and does not move.
+
+    - **1.76.0** — **Changed.** On a `setting=pricing` dry run of
+      `POST /availabilities/bulk-update`, `preview_limit` is now the number of
+      slots `diff` actually carries rather than a constant `100`, and the
+      listing is cut to a byte budget instead of a row count. A range that
+      previously answered `413 RESULT_TOO_LARGE` on the MCP surface (any
+      product with three or more price tiers over ~90 departures) now answers
+      `200` with a shorter listing and `preview_truncated: true`. A two-tier
+      product that used to list all 100 now lists 85. `total_matched` and
+      `total_changed` are unchanged and still cover the whole range — read
+      those for the range, never the length of `diff`.
 
     - **1.75.0** — **Changed.** An account on its free trial is no longer
       refused. The `403 FORBIDDEN` added in 1.58.0 is gone from every endpoint
@@ -3630,6 +3641,15 @@ paths:
             proposed fares. `preview_truncated` is true when the range is
             longer than that listing; the counts still cover everything.
 
+            **The listing is bounded by BYTES, not by a row count.** It is
+            cut to fit the response-size ceiling the MCP surface enforces,
+            so `preview_limit` varies with how many price tiers the payload
+            writes. Measured on a 100-departure range: 100 slots listed at
+            one tier, 85 at two, 66 at three, 54 at four, 40 at six. Read
+            `preview_limit` for what the diff actually contains and
+            `total_matched` / `total_changed` for the range. Never infer the
+            range from the length of the listing.
+
             A slot that has no override today and is being written to the
             catalogue value still counts as changed: the write pins it.
           content:
@@ -3683,7 +3703,7 @@ paths:
                                   for "how many departures will be written".
                               preview_limit:
                                 type: integer
-                                description: "`setting=pricing` dry-run only. How many slots `diff` spells out."
+                                description: "`setting=pricing` dry-run only. How many slots `diff` spells out. Not a constant: the listing is cut to a byte budget, so this falls as the number of price tiers in the payload rises."
                               preview_truncated:
                                 type: boolean
                                 description: "`setting=pricing` dry-run only. True when more slots matched than `diff` lists."

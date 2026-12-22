@@ -377,7 +377,7 @@ Which mutations support `--dry-run`, where it lives in the request, and any cave
 
 When the dry-run column says **none**, sending `--dry-run` from the CLI errors locally and the mutation request is never sent. (Not necessarily before any HTTP at all: the gate runs inside the command, so a cold ability cache can spend one `whoami` in the preflight first.) The message names the operation it refused — `--dry-run is not supported by DELETE /products/{id} (this endpoint has no server-side dry-run capability)` — and the exit code is `12`, not `1`: the refusal is a client-side `api.ExitError`, so it is one of the few inventory outcomes that carries a code at all (see [Exit codes](#exit-codes)).
 
-**Not every dry-run tells you the same amount.** Most return `total_matched` — the number of rows the filter hit — which cannot answer *"will this change anything?"*, because it is identical whether your proposed value matches the current one or not. `availabilities bulk-update pricing` is the exception: its dry-run also returns `total_changed` plus a `diff` of the first `preview_limit` matched slots. See [availabilities.md](availabilities.md) example 5.
+**Not every dry-run tells you the same amount.** Most return `total_matched` — the number of rows the filter hit — which cannot answer *"will this change anything?"*, because it is identical whether your proposed value matches the current one or not. `availabilities bulk-update pricing` is the exception: its dry-run also returns `total_changed` plus a `diff` of the first `preview_limit` matched slots (a sample cut to a byte budget, so shorter the more tiers you write; the counts cover the whole range). See [availabilities.md](availabilities.md) example 5.
 
 ## Resource directory
 

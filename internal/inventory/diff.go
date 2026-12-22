@@ -92,6 +92,62 @@ type DiffEnvelope struct {
 	// deletion and says nothing about four guests is the diff misleading
 	// someone about what they are approving.
 	AirbnbGuests []AirbnbGuest `json:"airbnb_guests,omitempty"`
+
+	// Totals carries the range counts a bulk dry run puts beside `diff`
+	// (`total_matched`, `would_update`, `skip_reasons`, and on
+	// `setting=pricing` `total_changed` / `preview_limit` /
+	// `preview_truncated`). Same class as the three siblings above, and the
+	// worst case of it: on a bulk preview the counts ARE the answer and the
+	// diff is at most a sample, so a render that walked only the diff showed a
+	// capacity preview as "(no field changes)" beside would_update: 200, and a
+	// pricing preview as a bare listing — the one thing spec 1.76.0 says never
+	// to read the range from, now that the listing is cut to a byte budget.
+	//
+	// Not decoded with the rest of the envelope (`json:"-"`): ParseBulkTotals
+	// reads it separately, so a `data.notes` of some other shape on some other
+	// endpoint cannot take the diff down with it.
+	Totals *BulkTotals `json:"-"`
+}
+
+// BulkTotals is the count half of a bulk dry run. Every field is a pointer or
+// a map so that "absent" and "zero" stay apart: would_skip: 0 is a finding,
+// while a setting that sends no would_skip at all has nothing to say.
+type BulkTotals struct {
+	TotalMatched *int64 `json:"total_matched"`
+	WouldUpdate  *int64 `json:"would_update"`
+	WouldCreate  *int64 `json:"would_create"`
+	WouldSkip    *int64 `json:"would_skip"`
+	// SkipReasons and Notes are dictionaries of counts in every schema that
+	// declares them at this level (bulk-update, create-rule).
+	SkipReasons map[string]int64 `json:"skip_reasons"`
+	Notes       map[string]int64 `json:"notes"`
+
+	// setting=pricing only.
+	TotalChanged     *int64 `json:"total_changed"`
+	PreviewLimit     *int64 `json:"preview_limit"`
+	PreviewTruncated *bool  `json:"preview_truncated"`
+}
+
+func (t *BulkTotals) empty() bool {
+	return t == nil || (t.TotalMatched == nil && t.WouldUpdate == nil && t.WouldCreate == nil &&
+		t.WouldSkip == nil && len(t.SkipReasons) == 0 && len(t.Notes) == 0 &&
+		t.TotalChanged == nil && t.PreviewLimit == nil && t.PreviewTruncated == nil)
+}
+
+// ParseBulkTotals reads the counts off `data` of a response body. It returns
+// nil when the body carries none of them, or when they do not decode — a
+// count block that fails to parse is dropped, never allowed to fail the diff.
+func ParseBulkTotals(body []byte) *BulkTotals {
+	var env struct {
+		Data BulkTotals `json:"data"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return nil
+	}
+	if env.Data.empty() {
+		return nil
+	}
+	return &env.Data
 }
 
 // AirbnbGuest mirrors the spec's AirbnbGuest schema: one Airbnb booking on a
@@ -392,7 +448,13 @@ func renderDiff(w io.Writer, env DiffEnvelope, opts renderOptions) error {
 
 	changes := diffMaps(env.Diff.Before, env.Diff.After)
 	if len(changes) == 0 {
-		if _, err := fmt.Fprintln(w, "  (no field changes)"); err != nil {
+		// A bulk preview carries no per-row diff on every setting but pricing,
+		// so "(no field changes)" there sat directly above would_update: 200.
+		empty := "  (no field changes)"
+		if !env.Totals.empty() {
+			empty = "  (this preview lists no per-row changes; read the totals below)"
+		}
+		if _, err := fmt.Fprintln(w, empty); err != nil {
 			return err
 		}
 	} else {
@@ -403,6 +465,12 @@ func renderDiff(w io.Writer, env DiffEnvelope, opts renderOptions) error {
 			if _, err := fmt.Fprintln(w, line); err != nil {
 				return err
 			}
+		}
+	}
+
+	if !env.Totals.empty() {
+		if err := renderBulkTotals(w, env.Totals); err != nil {
+			return err
 		}
 	}
 
@@ -510,6 +578,61 @@ func renderDiff(w io.Writer, env DiffEnvelope, opts renderOptions) error {
 	// not be applied, which is exactly backwards on the one path that gets here:
 	// it already was.
 	_, err := fmt.Fprintln(w, "Committed (would_apply=false): this is the applied change, not a preview.")
+	return err
+}
+
+// renderBulkTotals writes the count half of a bulk dry run.
+//
+// The heading says what the counts cover because the listing above them does
+// not: on setting=pricing the diff is a sample cut to a byte budget (spec
+// 1.76.0), so its length is a property of how many price tiers the payload
+// writes, not of the range. total_changed is labelled as not refusal-aware
+// because the spec is emphatic that it still counts a slot the write will
+// refuse — "would change price" next to "would update" otherwise reads as one
+// number said twice.
+func renderBulkTotals(w io.Writer, t *BulkTotals) error {
+	var b strings.Builder
+	b.WriteString("\nTotals (the whole range, not just the rows listed above):\n")
+	line := func(label string, v *int64) {
+		if v != nil {
+			fmt.Fprintf(&b, "  %-15s %d\n", label+":", *v)
+		}
+	}
+	dict := func(label string, m map[string]int64) {
+		if len(m) == 0 {
+			return
+		}
+		fmt.Fprintf(&b, "  %s\n", label+":")
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(&b, "    %s: %d\n", k, m[k])
+		}
+	}
+	line("matched", t.TotalMatched)
+	line("would update", t.WouldUpdate)
+	line("would create", t.WouldCreate)
+	line("would skip", t.WouldSkip)
+	dict("skip reasons", t.SkipReasons)
+	dict("notes (changing anyway)", t.Notes)
+	if t.TotalChanged != nil {
+		fmt.Fprintf(&b, "  %-15s %d (not refusal-aware: may include slots counted under would skip)\n",
+			"price changes:", *t.TotalChanged)
+	}
+	if t.PreviewTruncated != nil && *t.PreviewTruncated {
+		listed := "only part of the range"
+		if t.PreviewLimit != nil {
+			listed = fmt.Sprintf("%d slot(s)", *t.PreviewLimit)
+			if t.TotalMatched != nil {
+				listed = fmt.Sprintf("%d of %d matched slot(s)", *t.PreviewLimit, *t.TotalMatched)
+			}
+		}
+		fmt.Fprintf(&b, "  Listing cut: the rows above show %s. It is cut to a size budget, so the more price tiers you write the fewer it shows; never read the range from its length.\n", listed)
+	}
+	_, err := io.WriteString(w, b.String())
 	return err
 }
 

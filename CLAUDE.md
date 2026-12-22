@@ -44,8 +44,8 @@ Nine things those tests deliberately do NOT prove, each with its own guard:
   both drift directions stay green. `cmd/inventory/wire_capture_test.go` (plus
   the per-sync `wire_capture_134_test.go`, `wire_capture_156_test.go`,
   `wire_capture_160_test.go`, `wire_capture_163_test.go`,
-  `wire_capture_166_test.go`, `wire_capture_168_test.go` and
-  `wire_capture_174_test.go`) and
+  `wire_capture_166_test.go`, `wire_capture_168_test.go`,
+  `wire_capture_174_test.go` and `wire_capture_176_test.go`) and
   `cmd/stats_wire_test.go` assert on the request
   the server actually receives. `wire_capture_160_test.go`,
   `wire_capture_163_test.go`, `wire_capture_166_test.go` and
@@ -111,7 +111,13 @@ Nine things those tests deliberately do NOT prove, each with its own guard:
   one in silence, which is why all three are fields on `DiffEnvelope` with their
   own block in `renderDiff`. On a dry-run response, check whether `data` carries
   anything outside `would_apply`, `diff` and `side_effects` before deciding the
-  renderer needs no change.
+  renderer needs no change. The bulk counts (`total_matched`, `would_*`,
+  `skip_reasons`, `notes`, and on pricing `total_changed` / `preview_limit` /
+  `preview_truncated`) were missed the longest: a capacity preview rendered
+  "(no field changes)" over `would_update: 200` until 1.76.0 made the pricing
+  listing a byte-budgeted sample and the gap was found. They are `Totals` on
+  `DiffEnvelope`, decoded by `ParseBulkTotals` SEPARATELY so a mis-shaped count
+  drops the block rather than the diff.
 - **That a refusal the spec DELETED is gone from the client.** Every direction
   above reads what the spec HAS. 1.75.0 removed one — the trial `403` that
   1.58.0 had put on every endpoint — and the whole suite stayed green, because

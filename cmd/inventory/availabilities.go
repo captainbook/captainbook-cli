@@ -1058,8 +1058,11 @@ func bulkUpdateCmd(runner *Runner) *cobra.Command {
 				"slots whose effective price or pinned/unpinned state would move, counted "+
 				"over the WHOLE range) plus diff.before / diff.after listing the first "+
 				"preview_limit matched slots with their current and proposed fares. "+
-				"preview_truncated is true when the range is longer than that listing; "+
-				"the counts still cover everything. A slot with no override today that is "+
+				"That listing is cut to a byte budget, not a row count, so preview_limit "+
+				"falls as --fares names more tiers (100 slots at one tier, 85 at two, 40 "+
+				"at six); preview_truncated is true when the range is longer than the "+
+				"listing. Read total_matched / total_changed for the range, never the "+
+				"length of diff. A slot with no override today that is "+
 				"being written to the catalogue value still counts as changed — the write "+
 				"pins it.",
 			[]FlagDef{

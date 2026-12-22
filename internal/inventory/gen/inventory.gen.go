@@ -26225,7 +26225,7 @@ type BulkUpdateAvailabilitiesResponse struct {
 			// by a refusal in `skip_reasons`.
 			Notes *map[string]int `json:"notes,omitempty"`
 
-			// PreviewLimit `setting=pricing` dry-run only. How many slots `diff` spells out.
+			// PreviewLimit `setting=pricing` dry-run only. How many slots `diff` spells out. Not a constant: the listing is cut to a byte budget, so this falls as the number of price tiers in the payload rises.
 			PreviewLimit *int `json:"preview_limit,omitempty"`
 
 			// PreviewTruncated `setting=pricing` dry-run only. True when more slots matched than `diff` lists.
@@ -32797,7 +32797,7 @@ func ParseBulkUpdateAvailabilitiesResponse(rsp *http.Response) (*BulkUpdateAvail
 				// by a refusal in `skip_reasons`.
 				Notes *map[string]int `json:"notes,omitempty"`
 
-				// PreviewLimit `setting=pricing` dry-run only. How many slots `diff` spells out.
+				// PreviewLimit `setting=pricing` dry-run only. How many slots `diff` spells out. Not a constant: the listing is cut to a byte budget, so this falls as the number of price tiers in the payload rises.
 				PreviewLimit *int `json:"preview_limit,omitempty"`
 
 				// PreviewTruncated `setting=pricing` dry-run only. True when more slots matched than `diff` lists.
