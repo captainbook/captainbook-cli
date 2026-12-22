@@ -146,7 +146,10 @@ ceebee inventory availabilities bulk-update pricing \
 
 - `total_changed` — matched slots whose effective price or pinned/unpinned state would move, counted over the **whole** range.
 - `diff.before` / `diff.after` — the first `preview_limit` matched slots with their current and proposed fares. `changed` appears on the `after` side only.
-- `preview_truncated` — true when the range is longer than that listing. The **counts still cover everything**; only the listing is cut.
+- `preview_limit` — how many slots the listing actually carries. **Not a constant** (spec 1.76.0): the listing is cut to a byte budget, not a row count, so it falls as `--fares` names more tiers. Measured on a 100-departure range: 100 listed at one tier, 85 at two, 66 at three, 54 at four, 40 at six.
+- `preview_truncated` — true when the range is longer than that listing. The **counts still cover everything**; only the listing is cut. Never read the range off the length of `diff`.
+
+`--format table` prints the counts under a **Totals** block below the listing and says when, and how far, the listing was cut. Before 1.76.0's sync it printed the listing alone, and on every other setting said "(no field changes)" above the counts it dropped.
 
 A slot with no override today that is being written to the catalogue value still counts as changed: the write pins it.
 
@@ -488,7 +491,7 @@ Cost is bounded: 3 batched queries per page regardless of page size, no per-row 
 - ⚠️ **Pricing writes are additive, not replacive.** Tiers omitted from `--fares` keep their existing fares. To change a tier across a range, include it explicitly with the new amount.
 - ⚠️ **Re-setting a fare to the catalogue number does NOT un-pin the slot.** The pivot row survives and `is_override` stays `true`, so the slot silently keeps the old number the next time the tier is repriced in the catalogue. Send `"amount": null` to delete the override — that is the only thing that hands a slot back to the catalogue price.
 - ⚠️ **`bulk-update pricing` writes every session on a matched date.** It is date-range scoped, not slot scoped. On a date carrying a 09:00 and a 14:00, it reprices both — including the one that had no override before. Reach for `availabilities update <id> --fares` when you mean one slot.
-- ⚠️ **`total_matched` on a pricing dry-run is not a change count.** It is the date-range row count and looks identical whether or not your amount differs from the current fare. Read `total_changed` for "will this change anything?", and remember `preview_truncated` cuts the `diff` listing but not the counts.
+- ⚠️ **`total_matched` on a pricing dry-run is not a change count.** It is the date-range row count and looks identical whether or not your amount differs from the current fare. Read `total_changed` for "will this change anything?", and remember `preview_truncated` cuts the `diff` listing but not the counts. The listing is cut by bytes, so its length says how many tiers you wrote, not how big the range is.
 - ⚠️ **An empty `--fares` array is a 422.** It used to be accepted, and would write an audit row, queue a job per chunk of matched ids and fire `PriceScheduleUpdated` at the channel managers for zero data change. The CLI now rejects it locally. Omit `--fares` entirely to leave pricing untouched.
 - ⚠️ **A 200 on a fare write means stored, not announced.** The committed change dispatches `PriceScheduleUpdated` to the channel managers best-effort **after** the commit; a failing listener is reported server-side, not surfaced to you. Same caveat as the delete-side channel retraction below.
 - ⚠️ **`create-rule` only ever ADDS — a preview of 172 new departures is not evidence the calendar is right.** `skip_reasons.already_exists` needs the exact `(from, to)`, so reloading a season at corrected times collides with nothing and doubles every day. Check `notes.other_departures_exist` and `rule.other_departures_sample` on every dry run; nothing is refused.

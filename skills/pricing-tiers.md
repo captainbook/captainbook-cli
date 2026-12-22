@@ -81,7 +81,7 @@ Drop `--dry-run` to commit. Three constraints to plan around:
 - **Additive, never subtractive by omission.** Tiers absent from `--fares` keep what they had. To *remove* an override, name the tier explicitly with `"amount": null`: that deletes the pivot row so the slot follows the catalogue price again. Re-setting it to the catalogue number by hand does NOT do this — the row survives and `is_override` stays `true`. Since spec 1.73.0 that row is no longer a trap on the NEXT tier reprice, though: an override equal to the price being replaced is released by `pricing-tiers update`, on future departures. So the hand-set number tracks the catalogue after all, and it is a *different* override — one that was never equal — that keeps its own fare and diverges.
 - **Asynchronous.** Returns 202 plus `BULK_UPDATE_ACCEPTED bulk_update_id=<uuid>` on stderr. Exit 0 means *queued*; confirm by re-reading with `--include-pricing`. (The single-slot `availabilities update --fares` form is synchronous.)
 
-`--dry-run` on `setting=pricing` is worth using: unlike the other bulk settings it returns `total_changed` plus a `diff` of the first `preview_limit` matched slots, so you can tell whether the write moves anything at all rather than just how many rows matched the dates. See [availabilities.md](availabilities.md) example 5.
+`--dry-run` on `setting=pricing` is worth using: unlike the other bulk settings it returns `total_changed` plus a `diff` of the first `preview_limit` matched slots (a sample cut to a byte budget, so shorter the more tiers you write; the counts cover the whole range), so you can tell whether the write moves anything at all rather than just how many rows matched the dates. See [availabilities.md](availabilities.md) example 5.
 
 ## Worked examples
 
