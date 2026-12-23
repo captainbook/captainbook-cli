@@ -750,6 +750,7 @@ const (
 	CustomerCreated                      CreateWorkflowTriggerRequestActionType = "customer_created"
 	DiaryNotesUpdated                    CreateWorkflowTriggerRequestActionType = "diary_notes_updated"
 	DocumentsSignedComplete              CreateWorkflowTriggerRequestActionType = "documents_signed_complete"
+	InboundMessageReceived               CreateWorkflowTriggerRequestActionType = "inbound_message_received"
 	ScheduledTime                        CreateWorkflowTriggerRequestActionType = "scheduled_time"
 	SegmentEntered                       CreateWorkflowTriggerRequestActionType = "segment_entered"
 	SegmentLeft                          CreateWorkflowTriggerRequestActionType = "segment_left"
@@ -791,6 +792,8 @@ func (e CreateWorkflowTriggerRequestActionType) Valid() bool {
 	case DiaryNotesUpdated:
 		return true
 	case DocumentsSignedComplete:
+		return true
+	case InboundMessageReceived:
 		return true
 	case ScheduledTime:
 		return true
@@ -3531,10 +3534,21 @@ type ComposedWorkflowStep struct {
 	//
 	// Read the shape from `GET /workflow-nodes` (MCP:
 	// `inventory_workflow_list` with `resource: workflow-nodes`), which
-	// returns every trigger and action with its `step_type` and the `config`
-	// it needs. Guessing is not a near miss: an `action_type` outside that
-	// catalogue is a 422, and a config that does not match the node's rules is
-	// a 422 `INVALID_STEP_CONFIG` — on the dry run as well as on the commit.
+	// returns every trigger and action a new workflow can be built from, with
+	// its `step_type` and the `config` it needs. Guessing is not a near miss:
+	// an `action_type` the server does not know is a 422, and a config that
+	// does not match the node's rules is a 422 `INVALID_STEP_CONFIG` — on the
+	// dry run as well as on the commit.
+	//
+	// A value missing from that catalogue is not necessarily unknown. With a
+	// valid `config`, these are accepted on write:
+	//
+	// - a superseded trigger, which still activates and runs;
+	// - a node this account or caller may not use, which is refused at
+	//   activation with `NODE_UNAVAILABLE` or `NODE_NOT_PERMITTED`;
+	// - an action whose required app is not connected, which activation does
+	//   not check: the step is skipped or fails when it runs, until the app
+	//   is connected.
 	Config *WorkflowNodeConfig `json:"config,omitempty"`
 
 	// Order Defaults to the step's position in the list, 1-based.
@@ -3575,10 +3589,21 @@ type ComposedWorkflowTrigger struct {
 	//
 	// Read the shape from `GET /workflow-nodes` (MCP:
 	// `inventory_workflow_list` with `resource: workflow-nodes`), which
-	// returns every trigger and action with its `step_type` and the `config`
-	// it needs. Guessing is not a near miss: an `action_type` outside that
-	// catalogue is a 422, and a config that does not match the node's rules is
-	// a 422 `INVALID_STEP_CONFIG` — on the dry run as well as on the commit.
+	// returns every trigger and action a new workflow can be built from, with
+	// its `step_type` and the `config` it needs. Guessing is not a near miss:
+	// an `action_type` the server does not know is a 422, and a config that
+	// does not match the node's rules is a 422 `INVALID_STEP_CONFIG` — on the
+	// dry run as well as on the commit.
+	//
+	// A value missing from that catalogue is not necessarily unknown. With a
+	// valid `config`, these are accepted on write:
+	//
+	// - a superseded trigger, which still activates and runs;
+	// - a node this account or caller may not use, which is refused at
+	//   activation with `NODE_UNAVAILABLE` or `NODE_NOT_PERMITTED`;
+	// - an action whose required app is not connected, which activation does
+	//   not check: the step is skipped or fails when it runs, until the app
+	//   is connected.
 	Config *WorkflowNodeConfig `json:"config,omitempty"`
 }
 
@@ -4394,10 +4419,21 @@ type CreateWorkflowStepRequest struct {
 	//
 	// Read the shape from `GET /workflow-nodes` (MCP:
 	// `inventory_workflow_list` with `resource: workflow-nodes`), which
-	// returns every trigger and action with its `step_type` and the `config`
-	// it needs. Guessing is not a near miss: an `action_type` outside that
-	// catalogue is a 422, and a config that does not match the node's rules is
-	// a 422 `INVALID_STEP_CONFIG` — on the dry run as well as on the commit.
+	// returns every trigger and action a new workflow can be built from, with
+	// its `step_type` and the `config` it needs. Guessing is not a near miss:
+	// an `action_type` the server does not know is a 422, and a config that
+	// does not match the node's rules is a 422 `INVALID_STEP_CONFIG` — on the
+	// dry run as well as on the commit.
+	//
+	// A value missing from that catalogue is not necessarily unknown. With a
+	// valid `config`, these are accepted on write:
+	//
+	// - a superseded trigger, which still activates and runs;
+	// - a node this account or caller may not use, which is refused at
+	//   activation with `NODE_UNAVAILABLE` or `NODE_NOT_PERMITTED`;
+	// - an action whose required app is not connected, which activation does
+	//   not check: the step is skipped or fails when it runs, until the app
+	//   is connected.
 	Config       *WorkflowNodeConfig               `json:"config,omitempty"`
 	DryRun       *bool                             `json:"dry_run,omitempty"`
 	Order        int                               `json:"order"`
@@ -4442,10 +4478,21 @@ type CreateWorkflowTriggerRequest struct {
 	//
 	// Read the shape from `GET /workflow-nodes` (MCP:
 	// `inventory_workflow_list` with `resource: workflow-nodes`), which
-	// returns every trigger and action with its `step_type` and the `config`
-	// it needs. Guessing is not a near miss: an `action_type` outside that
-	// catalogue is a 422, and a config that does not match the node's rules is
-	// a 422 `INVALID_STEP_CONFIG` — on the dry run as well as on the commit.
+	// returns every trigger and action a new workflow can be built from, with
+	// its `step_type` and the `config` it needs. Guessing is not a near miss:
+	// an `action_type` the server does not know is a 422, and a config that
+	// does not match the node's rules is a 422 `INVALID_STEP_CONFIG` — on the
+	// dry run as well as on the commit.
+	//
+	// A value missing from that catalogue is not necessarily unknown. With a
+	// valid `config`, these are accepted on write:
+	//
+	// - a superseded trigger, which still activates and runs;
+	// - a node this account or caller may not use, which is refused at
+	//   activation with `NODE_UNAVAILABLE` or `NODE_NOT_PERMITTED`;
+	// - an action whose required app is not connected, which activation does
+	//   not check: the step is skipped or fails when it runs, until the app
+	//   is connected.
 	Config *WorkflowNodeConfig `json:"config,omitempty"`
 	DryRun *bool               `json:"dry_run,omitempty"`
 }
@@ -6719,10 +6766,21 @@ type UpdateWorkflowStepRequest struct {
 	//
 	// Read the shape from `GET /workflow-nodes` (MCP:
 	// `inventory_workflow_list` with `resource: workflow-nodes`), which
-	// returns every trigger and action with its `step_type` and the `config`
-	// it needs. Guessing is not a near miss: an `action_type` outside that
-	// catalogue is a 422, and a config that does not match the node's rules is
-	// a 422 `INVALID_STEP_CONFIG` — on the dry run as well as on the commit.
+	// returns every trigger and action a new workflow can be built from, with
+	// its `step_type` and the `config` it needs. Guessing is not a near miss:
+	// an `action_type` the server does not know is a 422, and a config that
+	// does not match the node's rules is a 422 `INVALID_STEP_CONFIG` — on the
+	// dry run as well as on the commit.
+	//
+	// A value missing from that catalogue is not necessarily unknown. With a
+	// valid `config`, these are accepted on write:
+	//
+	// - a superseded trigger, which still activates and runs;
+	// - a node this account or caller may not use, which is refused at
+	//   activation with `NODE_UNAVAILABLE` or `NODE_NOT_PERMITTED`;
+	// - an action whose required app is not connected, which activation does
+	//   not check: the step is skipped or fails when it runs, until the app
+	//   is connected.
 	Config WorkflowNodeConfig `json:"config"`
 	DryRun *bool              `json:"dry_run,omitempty"`
 }
@@ -6738,10 +6796,21 @@ type UpdateWorkflowTriggerRequest struct {
 	//
 	// Read the shape from `GET /workflow-nodes` (MCP:
 	// `inventory_workflow_list` with `resource: workflow-nodes`), which
-	// returns every trigger and action with its `step_type` and the `config`
-	// it needs. Guessing is not a near miss: an `action_type` outside that
-	// catalogue is a 422, and a config that does not match the node's rules is
-	// a 422 `INVALID_STEP_CONFIG` — on the dry run as well as on the commit.
+	// returns every trigger and action a new workflow can be built from, with
+	// its `step_type` and the `config` it needs. Guessing is not a near miss:
+	// an `action_type` the server does not know is a 422, and a config that
+	// does not match the node's rules is a 422 `INVALID_STEP_CONFIG` — on the
+	// dry run as well as on the commit.
+	//
+	// A value missing from that catalogue is not necessarily unknown. With a
+	// valid `config`, these are accepted on write:
+	//
+	// - a superseded trigger, which still activates and runs;
+	// - a node this account or caller may not use, which is refused at
+	//   activation with `NODE_UNAVAILABLE` or `NODE_NOT_PERMITTED`;
+	// - an action whose required app is not connected, which activation does
+	//   not check: the step is skipped or fails when it runs, until the app
+	//   is connected.
 	Config WorkflowNodeConfig `json:"config"`
 	DryRun *bool              `json:"dry_run,omitempty"`
 }
@@ -6837,7 +6906,7 @@ type WorkflowExecution struct {
 	StartedAt *time.Time               `json:"started_at,omitempty"`
 	Status    *WorkflowExecutionStatus `json:"status,omitempty"`
 
-	// TriggerData Trigger payload at the moment the execution was created.
+	// TriggerData Trigger payload at the moment the execution was created. For a run started by an Airbnb guest message the caller could not open in the inbox: `{redacted: true, message: {channel, id}, conversation: {channel, id}}`.
 	TriggerData *map[string]interface{} `json:"trigger_data,omitempty"`
 	UpdatedAt   *time.Time              `json:"updated_at,omitempty"`
 
@@ -6855,17 +6924,23 @@ type WorkflowExecutionStatus string
 // produce one row per (step, item) pair. Error context lives here,
 // not on WorkflowExecution.
 type WorkflowExecutionLog struct {
-	CreatedAt     *time.Time                  `json:"created_at,omitempty"`
-	CreditsCost   *int                        `json:"credits_cost,omitempty"`
-	ErrorMessage  *string                     `json:"error_message,omitempty"`
-	ExceptionType *string                     `json:"exception_type,omitempty"`
-	ExecutedAt    *time.Time                  `json:"executed_at,omitempty"`
-	ExecutionId   *int                        `json:"execution_id,omitempty"`
-	Id            *int                        `json:"id,omitempty"`
-	InputData     *map[string]interface{}     `json:"input_data,omitempty"`
-	OutputData    *map[string]interface{}     `json:"output_data,omitempty"`
-	Status        *WorkflowExecutionLogStatus `json:"status,omitempty"`
-	StepId        *int                        `json:"step_id,omitempty"`
+	CreatedAt   *time.Time `json:"created_at,omitempty"`
+	CreditsCost *int       `json:"credits_cost,omitempty"`
+
+	// ErrorMessage `null` under the same condition as `input_data`: an error message can quote the guest's text.
+	ErrorMessage  *string    `json:"error_message,omitempty"`
+	ExceptionType *string    `json:"exception_type,omitempty"`
+	ExecutedAt    *time.Time `json:"executed_at,omitempty"`
+	ExecutionId   *int       `json:"execution_id,omitempty"`
+	Id            *int       `json:"id,omitempty"`
+
+	// InputData The run context this step received. Reduced to `{redacted: true, message: {channel, id}, conversation: {channel, id}}` when the run carries an Airbnb guest message the caller could not open in the inbox.
+	InputData *map[string]interface{} `json:"input_data,omitempty"`
+
+	// OutputData `{redacted: true}` under the same condition as `input_data`.
+	OutputData *map[string]interface{}     `json:"output_data,omitempty"`
+	Status     *WorkflowExecutionLogStatus `json:"status,omitempty"`
+	StepId     *int                        `json:"step_id,omitempty"`
 }
 
 // WorkflowExecutionLogStatus defines model for WorkflowExecutionLog.Status.
@@ -6918,10 +6993,21 @@ type WorkflowNodeStepType string
 //
 // Read the shape from `GET /workflow-nodes` (MCP:
 // `inventory_workflow_list` with `resource: workflow-nodes`), which
-// returns every trigger and action with its `step_type` and the `config`
-// it needs. Guessing is not a near miss: an `action_type` outside that
-// catalogue is a 422, and a config that does not match the node's rules is
-// a 422 `INVALID_STEP_CONFIG` — on the dry run as well as on the commit.
+// returns every trigger and action a new workflow can be built from, with
+// its `step_type` and the `config` it needs. Guessing is not a near miss:
+// an `action_type` the server does not know is a 422, and a config that
+// does not match the node's rules is a 422 `INVALID_STEP_CONFIG` — on the
+// dry run as well as on the commit.
+//
+// A value missing from that catalogue is not necessarily unknown. With a
+// valid `config`, these are accepted on write:
+//
+//   - a superseded trigger, which still activates and runs;
+//   - a node this account or caller may not use, which is refused at
+//     activation with `NODE_UNAVAILABLE` or `NODE_NOT_PERMITTED`;
+//   - an action whose required app is not connected, which activation does
+//     not check: the step is skipped or fails when it runs, until the app
+//     is connected.
 type WorkflowNodeConfig map[string]interface{}
 
 // WorkflowPage defines model for WorkflowPage.

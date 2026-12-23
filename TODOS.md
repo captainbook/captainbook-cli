@@ -1570,7 +1570,8 @@ confidence 7. Fix: decode the deposit and require non-zero in that gate, matchin
 
 **`workflows` and `workflow-executions` have no agent-facing cookbook.** Both are real command
 groups, so their verbs, the three 1.55.0 trigger action types (`segment_entered`,
-`segment_left`, `whatsapp_message_received`) and the 1.56.0 `whatsapp` channel for
+`segment_left`, `whatsapp_message_received`), the 1.77.0 `inbound_message_received` (tips 9 and
+10 in `skills/index.md` cover it and the run redaction, in brief) and the 1.56.0 `whatsapp` channel for
 `send_notification` are reachable only through `--help`. Reference coverage exists in README's
 resource table; there is no how-to or explanation coverage, and `workflows delete` cascades to
 steps, which makes this the most destructive family without a cookbook. Raised by both docs
@@ -2224,3 +2225,13 @@ cannot infer from the file. #9476 delivered all of it, plus the 1.67.0 entry for
 its own bytes.
 **Why:** the Changes section is the contract's changelog and it did not cover
 the version in the file.
+
+## ~~Upstream: `WorkflowNodeConfig` says an unlisted `action_type` is a 422~~ — DONE
+
+Raised as captainbook/captainbook#9572 during the 1.77.0 sync, fixed upstream in
+1.78.0 (documentation only) and vendored here in the same change. Only a value the
+server does not KNOW is a 422. Three kinds of node are left out of
+`GET /workflow-nodes` and accepted on write: a superseded trigger, a node the
+account or caller may not use (refused at activation), and an action whose app is
+not connected (not checked at activation; skipped or fails at run time).
+`workflows nodes --help` carries all three.

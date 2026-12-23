@@ -45,7 +45,8 @@ Nine things those tests deliberately do NOT prove, each with its own guard:
   the per-sync `wire_capture_134_test.go`, `wire_capture_156_test.go`,
   `wire_capture_160_test.go`, `wire_capture_163_test.go`,
   `wire_capture_166_test.go`, `wire_capture_168_test.go`,
-  `wire_capture_174_test.go` and `wire_capture_176_test.go`) and
+  `wire_capture_174_test.go`, `wire_capture_176_test.go` and
+  `wire_capture_177_test.go`) and
   `cmd/stats_wire_test.go` assert on the request
   the server actually receives. `wire_capture_160_test.go`,
   `wire_capture_163_test.go`, `wire_capture_166_test.go` and
