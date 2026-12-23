@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CaptainBook Inventory CLI API
-  version: 1.76.0
+  version: 1.78.0
   description: |
     Internal HTTP JSON API serving the CaptainBook inventory CLI client
     (which lives in a separate repository). Primary consumer is Claude Code
@@ -165,6 +165,41 @@ info:
     known consumer; breaking changes ship here without a major bump and are
     marked **Breaking** below. The URL major (`/api/v1/cli`) is a separate axis
     and does not move.
+
+    - **1.78.0** — **Documentation only**, no behaviour change. The
+      `WorkflowNodeConfig` description said an `action_type` missing from
+      `GET /workflow-nodes` is a 422. Only a value the server does not know is.
+      The catalogue lists what a new workflow can be built from, and three kinds
+      of node it leaves out are still accepted on write: a superseded trigger
+      (`whatsapp_message_received`, see 1.77.0), a node this account or caller
+      may not use, and an action whose app is not connected. Do not treat a
+      workflow holding one as invalid, and do not refuse to edit it.
+
+    - **1.77.0** — **Added.** `inbound_message_received` joins the
+      `action_type` enum on `POST /workflows/{id}/trigger`: a workflow fires
+      when a guest sends a message on ANY inbox channel — WhatsApp or Airbnb
+      today. Optional `config.channels` (`["whatsapp"]`, `["airbnb"]`, or both)
+      narrows a rule to some channels; omit it to hear every channel, including
+      ones the inbox gains later. An empty list is a `422 INVALID_STEP_CONFIG`.
+      The context publishes every key `whatsapp_message_received` does, under
+      the same names, plus `message.channel` / `conversation.channel` to branch
+      on and the Airbnb thread's booking, slot and sender.
+
+      **Superseded, not removed:** `whatsapp_message_received` stays in the
+      enum, is still accepted, and still runs every workflow that holds it. It
+      is no longer listed by `GET /workflow-nodes`, because that is the list a
+      new workflow is composed from; build new rules on
+      `inbound_message_received`.
+
+      **Changed:** a run started by an Airbnb guest message carries that
+      message. On `GET /workflow-executions`, `/workflow-executions/{id}` and
+      `/workflow-executions/{id}/logs`, a caller who could not open that thread
+      in the inbox now gets `trigger_data` as
+      `{redacted: true, message: {channel, id}, conversation: {channel, id}}`,
+      each step log's `input_data` in the same shape, `output_data` as
+      `{redacted: true}` and `error_message` as `null`. Status, timing, step
+      ids and the fail reason are unchanged. WhatsApp runs and every other
+      trigger are untouched.
 
     - **1.76.0** — **Changed.** On a `setting=pricing` dry run of
       `POST /availabilities/bulk-update`, `preview_limit` is now the number of
@@ -7708,8 +7743,9 @@ paths:
       description: |
         Read-only, and not a resource — there is no row behind it. It answers
         the one question a caller composing a workflow cannot answer any other
-        way: which `action_type` values exist, which `step_type` each belongs
-        to, and what each one's `config` bag must contain.
+        way: which `action_type` values a new workflow can be built from, which
+        `step_type` each belongs to, and what each one's `config` bag must
+        contain.
 
         The in-product Builder answers it with a clickable palette. This API had
         no equivalent: `POST /workflows/{id}/steps` types `action_type` as a
@@ -7717,7 +7753,14 @@ paths:
         against a validator.
 
         Tenant-shaped: an action whose required app the tenant does not have is
-        omitted, so a caller is never told about a node they cannot run.
+        omitted, and so is a node this account or caller may not use, so a
+        caller is never told about a node they cannot run. A superseded node is
+        omitted too: it still runs, but a new workflow should use its
+        replacement.
+
+        So this is not the list of every value the API accepts. A workflow may
+        already hold an `action_type` that is missing here, and it stays
+        editable; see `WorkflowNodeConfig` for what happens to each kind.
 
         `config` values are the node's own Laravel rules flattened to a string.
         Rule OBJECTS are dropped rather than printed — a class name is not
@@ -7821,8 +7864,9 @@ paths:
         `order` defaults to the step's position in the list (the trigger holds
         order 0, so the first step is 1).
 
-        The valid `action_type` values and the `config` shape each one needs come
-        from `GET /workflow-nodes`. Nothing else on this API describes them.
+        The `action_type` values to build from and the `config` shape each one
+        needs come from `GET /workflow-nodes`. Nothing else on this API
+        describes them.
 
         Still DRAFT afterwards: a composed create writes a workflow that is ready
         to arm, never an armed one. `POST /activate` remains a separate,
@@ -12893,7 +12937,7 @@ components:
         completed_at: { type: [string, "null"], format: date-time }
         trigger_data:
           type: [object, "null"]
-          description: "Trigger payload at the moment the execution was created."
+          description: "Trigger payload at the moment the execution was created. For a run started by an Airbnb guest message the caller could not open in the inbox: `{redacted: true, message: {channel, id}, conversation: {channel, id}}`."
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
         failed_log:
@@ -12913,9 +12957,15 @@ components:
         execution_id: { type: integer }
         step_id: { type: [integer, "null"] }
         status: { type: string, enum: [pending, running, completed, failed] }
-        input_data: { type: [object, "null"] }
-        output_data: { type: [object, "null"] }
-        error_message: { type: [string, "null"] }
+        input_data:
+          type: [object, "null"]
+          description: "The run context this step received. Reduced to `{redacted: true, message: {channel, id}, conversation: {channel, id}}` when the run carries an Airbnb guest message the caller could not open in the inbox."
+        output_data:
+          type: [object, "null"]
+          description: "`{redacted: true}` under the same condition as `input_data`."
+        error_message:
+          type: [string, "null"]
+          description: "`null` under the same condition as `input_data`: an error message can quote the guest's text."
         exception_type: { type: [string, "null"] }
         credits_cost: { type: integer }
         executed_at: { type: [string, "null"], format: date-time }
@@ -13095,10 +13145,21 @@ components:
 
         Read the shape from `GET /workflow-nodes` (MCP:
         `inventory_workflow_list` with `resource: workflow-nodes`), which
-        returns every trigger and action with its `step_type` and the `config`
-        it needs. Guessing is not a near miss: an `action_type` outside that
-        catalogue is a 422, and a config that does not match the node's rules is
-        a 422 `INVALID_STEP_CONFIG` — on the dry run as well as on the commit.
+        returns every trigger and action a new workflow can be built from, with
+        its `step_type` and the `config` it needs. Guessing is not a near miss:
+        an `action_type` the server does not know is a 422, and a config that
+        does not match the node's rules is a 422 `INVALID_STEP_CONFIG` — on the
+        dry run as well as on the commit.
+
+        A value missing from that catalogue is not necessarily unknown. With a
+        valid `config`, these are accepted on write:
+
+        - a superseded trigger, which still activates and runs;
+        - a node this account or caller may not use, which is refused at
+          activation with `NODE_UNAVAILABLE` or `NODE_NOT_PERMITTED`;
+        - an action whose required app is not connected, which activation does
+          not check: the step is skipped or fails when it runs, until the app
+          is connected.
 
     CreateWorkflowTriggerRequest:
       type: object
@@ -13145,6 +13206,7 @@ components:
             - segment_entered
             - segment_left
             - whatsapp_message_received
+            - inbound_message_received
         config:
           $ref: "#/components/schemas/WorkflowNodeConfig"
         dry_run: { type: boolean, default: false }

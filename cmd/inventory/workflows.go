@@ -48,6 +48,17 @@ func workflowsDefs() []CommandDef {
 			Long: "Lists the trigger and action vocabulary: which action_type values exist " +
 				"and what each one's config must contain. Read this before writing " +
 				"create --trigger or create --steps.\n\n" +
+				"It lists what a NEW workflow can be built from, not every value the server " +
+				"accepts (spec 1.78.0). Three kinds of node are left out and still accepted " +
+				"on write, so an action_type missing from here does not make a workflow " +
+				"invalid or uneditable:\n" +
+				"  - a superseded trigger: whatsapp_message_received, replaced by " +
+				"inbound_message_received in 1.77.0. It still activates and runs.\n" +
+				"  - a node this account or caller may not use. `workflows activate` refuses " +
+				"it with NODE_UNAVAILABLE or NODE_NOT_PERMITTED.\n" +
+				"  - an action whose required app is not connected. Activation does NOT check " +
+				"this one: the step is skipped or fails when it runs, until the app is " +
+				"connected.\n\n" +
 				"This route sits behind the workflows subscription gate, so a tenant whose " +
 				"plan does not include workflows gets a 404 carrying that reason — it is " +
 				"not a missing resource.\n\n" +
@@ -353,6 +364,12 @@ func workflowsDefs() []CommandDef {
 				"a node needing a permission this user lacks, and a step that does not " +
 				"fit among the workflow's others. A tree that activated before can " +
 				"stop activating without being edited. " +
+				"NODE_NOT_PERMITTED can also come from a node's CONFIG: an " +
+				"inbound_message_received trigger needs the inbox permission of every " +
+				"channel it hears, so narrowing config.channels can clear it. " +
+				"A clean activation does not prove every step can run: an action whose " +
+				"required app is not connected is not checked here (spec 1.78.0), and is " +
+				"skipped or fails at run time. " +
 				"Idempotent on an already-ACTIVE workflow.",
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := pathArg(args)
@@ -416,15 +433,32 @@ func workflowsTriggerCmd(runner *Runner) *cobra.Command {
 			"number; it takes no config and fires once per inbound message, and messages the " +
 			"account SENDS do not fire it. segment_entered and segment_left were accepted " +
 			"from the day they shipped but were never written down, so the CLI has been " +
-			"refusing two live trigger types locally.",
+			"refusing two live trigger types locally.\n\n" +
+			"Spec 1.77.0 added inbound_message_received, which fires on a guest message on " +
+			"ANY inbox channel (WhatsApp and Airbnb today) and supersedes " +
+			"whatsapp_message_received. Build new rules on it; it publishes every key the " +
+			"old one did under the same names. The old type is still accepted and still " +
+			"runs, so an existing workflow needs no change.",
 	}
 	bindCommands(parent, []CommandDef{
 		{
 			Use: "create <workflow-id>", Short: "Create or replace the trigger (singleton)",
 			Kind: KindMutation, Verb: "POST", Path: "/workflows/{id}/trigger",
 			Ability: invpkg.Write, DryRunMode: DryRunBody, PositionalArgs: []string{"workflow-id"},
+			Long: "Replaces any existing trigger atomically. --config is validated against " +
+				"that trigger's own rules(); `workflows nodes --kind trigger` prints them.\n\n" +
+				"inbound_message_received (spec 1.77.0) takes one optional field, channels:\n" +
+				"  --action-type inbound_message_received --config '{\"channels\":[\"airbnb\"]}'\n" +
+				"Omit it to hear every channel, INCLUDING ones the inbox gains later; name the " +
+				"channels to pin the rule to them. An empty list is not \"every channel\": it is " +
+				"a 422 INVALID_STEP_CONFIG. Branch on {message.channel} (whatsapp or airbnb).\n\n" +
+				"Saving the trigger does not prove you may turn it on. `workflows activate` " +
+				"also requires the inbox permission of every channel the rule hears that the " +
+				"account offers, and answers NODE_NOT_PERMITTED without it. An omitted " +
+				"channels list hears Airbnb too, so a user who cannot read the Airbnb inbox " +
+				"has to narrow it or ask an admin.",
 			Flags: []FlagDef{
-				{Name: "action-type", Type: "string", Required: true, Description: "booking_confirmed|booking_cancelled|booking_changed|booking_rescheduled|booking_transaction_processed|documents_signed_complete|customer_created|diary_notes_updated|scheduled_time|webhook|unknown_booking_cancellation|booking_resource_attached|booking_resource_detached|auxiliary_resource_attached_to_booking|auxiliary_resource_detached_from_booking|all_mandatory_questions_answered|abandoned_booking|custom_attribute_updated|waitlist_joined|segment_entered|segment_left|whatsapp_message_received"},
+				{Name: "action-type", Type: "string", Required: true, Description: "booking_confirmed|booking_cancelled|booking_changed|booking_rescheduled|booking_transaction_processed|documents_signed_complete|customer_created|diary_notes_updated|scheduled_time|webhook|unknown_booking_cancellation|booking_resource_attached|booking_resource_detached|auxiliary_resource_attached_to_booking|auxiliary_resource_detached_from_booking|all_mandatory_questions_answered|abandoned_booking|custom_attribute_updated|waitlist_joined|segment_entered|segment_left|whatsapp_message_received|inbound_message_received"},
 				{Name: "config", Type: "string", Description: "JSON object validated against the resolved trigger's rules() schema (literal or @file.json)"},
 			},
 			ForensicFields: []string{"action-type"},
@@ -668,6 +702,18 @@ func workflowsStepsCmd(runner *Runner) *cobra.Command {
 	return parent
 }
 
+// redactedRunNote is shared by the group and all three reads because the shape
+// misleads whoever has not been told: a FAILED step whose error_message is null
+// reads as "the server recorded no reason", when the reason was withheld.
+const redactedRunNote = "Since spec 1.77.0 a run started by an Airbnb guest message is REDACTED for " +
+	"a caller who could not open that thread in the inbox: trigger_data and each " +
+	"step's input_data become {redacted: true, message: {channel, id}, " +
+	"conversation: {channel, id}}, output_data becomes {redacted: true}, and " +
+	"error_message is null. Read a null error_message beside redacted: true as " +
+	"WITHHELD, never as \"no error recorded\". Status, timing, step ids and " +
+	"fail_reason are unchanged. The fix is a token whose user can read that Airbnb " +
+	"thread, not a retry. WhatsApp runs and every other trigger are untouched."
+
 // workflowExecutionsCmd builds the `inventory workflow-executions` subtree.
 // Read-only in v1 — no trigger/cancel/retry endpoints. Support uses the
 // Builder UI for those.
@@ -675,6 +721,7 @@ func workflowExecutionsCmd(runner *Runner) *cobra.Command {
 	parent := &cobra.Command{
 		Use:   "workflow-executions",
 		Short: "Read workflow executions and their per-step logs",
+		Long:  "Read-only run history: list, get, logs.\n\n" + redactedRunNote,
 	}
 	bindCommands(parent, workflowExecutionsDefs(), runner)
 	return parent
@@ -686,7 +733,7 @@ func workflowExecutionsDefs() []CommandDef {
 			Use: "list", Short: "List workflow executions", Kind: KindRead,
 			Verb: "GET", Path: "/workflow-executions", Ability: invpkg.Read,
 			Long: "Default ordering: latest first (created_at DESC, id DESC) — the most " +
-				"common support query is \"what failed in the last hour\".",
+				"common support query is \"what failed in the last hour\".\n\n" + redactedRunNote,
 			Flags: []FlagDef{
 				{Name: "limit", Type: "int", Min: 1, Max: 200},
 				{Name: "cursor", Type: "string"},
@@ -741,7 +788,7 @@ func workflowExecutionsDefs() []CommandDef {
 			PositionalArgs: []string{"id"},
 			Long: "Returns the execution row plus `failed_log` — the first " +
 				"WorkflowExecutionLog row with status=failed, so support can debug a failed " +
-				"run without a second /logs round-trip.",
+				"run without a second /logs round-trip.\n\n" + redactedRunNote,
 			Run: func(ctx context.Context, r *Runner, args RunArgs) (*RunResult, error) {
 				id, err := executionIDArg(args)
 				if err != nil {
@@ -758,6 +805,7 @@ func workflowExecutionsDefs() []CommandDef {
 			Use: "logs <id>", Short: "Paginated per-step logs for an execution",
 			Kind: KindRead, Verb: "GET", Path: "/workflow-executions/{id}/logs", Ability: invpkg.Read,
 			PositionalArgs: []string{"id"},
+			Long:           redactedRunNote,
 			Flags: []FlagDef{
 				{Name: "limit", Type: "int", Min: 1, Max: 200},
 				{Name: "cursor", Type: "string"},
@@ -1089,8 +1137,9 @@ func decodeBodyFields(body []byte) (map[string]any, error) {
 // two arms below are the subset of it that can be decided without the
 // ActionType enum. The rest of that rule is "action_type is a real ActionType",
 // and the spec never enumerates ActionType — it points at `workflows nodes`,
-// whose catalogue is the authority and is per-tenant. A local list would be a
-// second contract that drifts, and would refuse a type the day upstream ships
+// which is per-tenant and omits types the server still accepts (spec 1.78.0),
+// so it cannot back a local gate either. A local list would be a second
+// contract that drifts, and would refuse a type the day upstream ships
 // it (the trigger's hand-maintained enum run did exactly that, twice).
 //
 // condition and loop are absent on purpose rather than by omission: the
